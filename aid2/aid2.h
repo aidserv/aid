@@ -1,6 +1,8 @@
 #ifndef AID2_H
 #define AID2_H
 
+#include <stdint.h>
+
 #ifdef AID2_EXPORTS
 #define AID2_API extern "C" __declspec(dllexport)
 #else
@@ -92,9 +94,37 @@ AID2_API void RegisterConnectCallback(ConnectCallbackFunc callback);
 **************************************************/
 AID2_API void RegisterDisconnectCallback(DisconnectCallbackFunc callback);
 
+typedef enum PushAuthorizeInfoStatus
+{
+	PushAuthorizeInfoSuccess = 0,
+	PushAuthorizeInfoInvalidArgument = 1,
+	PushAuthorizeInfoScInfoNotFound = 2,
+	PushAuthorizeInfoCookieNotFound = 3,
+	PushAuthorizeInfoIdentityUnreadable = 4,
+	PushAuthorizeInfoAccountMismatch = 5,
+	PushAuthorizeInfoAccountAmbiguous = 6,
+	PushAuthorizeInfoPayloadFailed = 7,
+	PushAuthorizeInfoServerNotConfigured = 8,
+	PushAuthorizeInfoServerFailed = 9
+} PushAuthorizeInfoStatus;
+
+typedef struct PushAuthorizeInfoResult
+{
+	PushAuthorizeInfoStatus status;
+	uint32_t userID;
+	uint64_t dsid;
+	uint32_t matchedLow32;
+	uint32_t fileCount;
+	uint64_t totalBytes;
+	int remoteCallMade;
+	char errorCode[64];
+	char message[256];
+} PushAuthorizeInfoResult;
+
 /*******************************************************
-推送授权信息到服务器
-参数：@param dsid 必选参数，推送分享appleid的dsid
+读取本地 SC Info 与 Cookies.binarycookies，校验低 32 位账号一致后推送授权信息。
+@param result 输出参数，必须由调用方分配。
+@return PushAuthorizeInfoSuccess 表示服务器接受推送。
 **************************************************/
-AID2_API bool PushAuthorizeInfo(long long dsid);
+AID2_API PushAuthorizeInfoStatus PushAuthorizeInfo(PushAuthorizeInfoResult* result);
 #endif

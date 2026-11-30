@@ -222,7 +222,17 @@ void RegisterDisconnectCallback(DisconnectCallbackFunc callback)
 	DisconnectCallback = callback;
 }
 
-bool PushAuthorizeInfo(long long dsid) {
+PushAuthorizeInfoStatus PushAuthorizeInfo(PushAuthorizeInfoResult* result) {
+	if (!result) return PushAuthorizeInfoInvalidArgument;
+	*result = {};
+
+	if (strAidservUrl.empty()) {
+		result->status = PushAuthorizeInfoServerNotConfigured;
+		strncpy_s(result->errorCode, sizeof(result->errorCode), "SERVER_NOT_CONFIGURED", _TRUNCATE);
+		strncpy_s(result->message, sizeof(result->message), "server URL is not configured", _TRUNCATE);
+		return result->status;
+	}
+
 	std::unique_ptr<RemoteAuth> client;
 	if (strRootCert.empty())
 		client = std::make_unique<RemoteAuth>(strAidservUrl, "");
@@ -230,5 +240,41 @@ bool PushAuthorizeInfo(long long dsid) {
 		client = std::make_unique<RemoteAuth>(strAidservUrl, "", strRootCert);
 	else
 		client = std::make_unique<RemoteAuth>(strAidservUrl, "", strRootCert, strClientCert, strClientKey);
-	return client->PushAuthorizeInfo(dsid);
+	const auto outcome = client->PushAuthorizeInfo();
+
+	result->userID = outcome.userID;
+	result->dsid = outcome.dsid;
+	result->matchedLow32 = outcome.matchedLow32;
+	result->fileCount = outcome.fileCount;
+	result->totalBytes = outcome.totalBytes;
+	result->remoteCallMade = outcome.remoteCallMade ? 1 : 0;
+	strncpy_s(
+		result->errorCode,
+		sizeof(result->errorCode),
+		outcome.errorCode.c_str(),
+		_TRUNCATE);
+	strncpy_s(
+		result->message,
+		sizeof(result->message),
+		outcome.message.c_str(),
+		_TRUNCATE);
+
+	if (outcome.ok) {
+		result->status = PushAuthorizeInfoSuccess;
+	} else if (outcome.errorCode == "SC_INFO_NOT_FOUND") {
+		result->status = PushAuthorizeInfoScInfoNotFound;
+	} else if (outcome.errorCode == "COOKIE_NOT_FOUND") {
+		result->status = PushAuthorizeInfoCookieNotFound;
+	} else if (outcome.errorCode == "IDENTITY_UNREADABLE") {
+		result->status = PushAuthorizeInfoIdentityUnreadable;
+	} else if (outcome.errorCode == "ACCOUNT_MISMATCH") {
+		result->status = PushAuthorizeInfoAccountMismatch;
+	} else if (outcome.errorCode == "ACCOUNT_AMBIGUOUS") {
+		result->status = PushAuthorizeInfoAccountAmbiguous;
+	} else if (outcome.errorCode == "PAYLOAD_FAILED") {
+		result->status = PushAuthorizeInfoPayloadFailed;
+	} else {
+		result->status = PushAuthorizeInfoServerFailed;
+	}
+	return result->status;
 }

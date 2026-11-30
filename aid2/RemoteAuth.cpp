@@ -9,6 +9,10 @@
 #include "Afsync.h"
 #include "DeviceManager.h"  
 #include "iOSDevice.h"
+#include "LocalAccountIdentity.h"
+
+#include <algorithm>
+#include <cctype>
 
 namespace aid2 {
 	using namespace httplib;
@@ -129,101 +133,147 @@ namespace aid2 {
         }
 	}
 
-	bool RemoteAuth::PushAuthorizeInfo(long long dsid)
+	PushAuthorizeInfoOutcome RemoteAuth::PushAuthorizeInfo()
 	{
-        // 查找 SC Info 目录：先找传统版，再找 UWP 版
-        auto findSCInfoDir = []() -> string {
-            char buf[MAX_PATH];
-            // 传统 iTunes：%PROGRAMDATA%\Apple Computer\iTunes\SC Info
-            if (GetEnvironmentVariableA("PROGRAMDATA", buf, MAX_PATH)) {
-                string path = string(buf) + "\\Apple Computer\\iTunes\\SC Info";
-                if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
-                    return path;
-            }
-            // UWP iTunes：%LOCALAPPDATA%\Packages\AppleInc.iTunes_*\LocalCache\Roaming\Apple Computer\iTunes\SC Info
-            if (GetEnvironmentVariableA("LOCALAPPDATA", buf, MAX_PATH)) {
-                string packagesDir = string(buf) + "\\Packages\\";
-                WIN32_FIND_DATAA fd;
-                HANDLE hFind = FindFirstFileA((packagesDir + "AppleInc.iTunes_*").c_str(), &fd);
-                if (hFind != INVALID_HANDLE_VALUE) {
-                    do {
-                        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                            string path = packagesDir + fd.cFileName +
-                                "\\LocalCache\\Roaming\\Apple Computer\\iTunes\\SC Info";
-                            if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                                FindClose(hFind);
-                                return path;
-                            }
-                        }
-                    } while (FindNextFileA(hFind, &fd));
-                    FindClose(hFind);
-                }
-            }
-            return "";
-        };
+		PushAuthorizeInfoOutcome outcome;
+		const auto identityResult = local::ResolveAccountIdentity();
+		if (!identityResult.ok) {
+			outcome.errorCode = identityResult.errorCode.empty()
+				? "IDENTITY_UNREADABLE"
+				: identityResult.errorCode;
+			outcome.message = identityResult.message;
+			outcome.userID = identityResult.identity.userID;
+			outcome.dsid = identityResult.identity.dsid;
+			logger.log(
+				"PushAuthorizeInfo identity validation failed: %s - %s",
+				outcome.errorCode.c_str(),
+				outcome.message.c_str());
+			return outcome;
+		}
 
-        string scInfoDir = findSCInfoDir();
-        if (scInfoDir.empty()) {
-            logger.log("PushAuthorizeInfo: SC Info directory not found.");
-            return false;
-        }
+		std::vector<local::ScInfoFile> files;
+		string fileError;
+		if (!local::CollectScInfoFiles(
+				identityResult.identity.scInfoDirectory,
+				files,
+				fileError)) {
+			outcome.errorCode = "PAYLOAD_FAILED";
+			outcome.message = fileError;
+			outcome.userID = identityResult.identity.userID;
+			outcome.dsid = identityResult.identity.dsid;
+			outcome.matchedLow32 = identityResult.identity.userID;
+			logger.log("PushAuthorizeInfo payload failed: %s", fileError.c_str());
+			return outcome;
+		}
 
-        auto readFile = [](const string& path) -> string {
-            std::ifstream f(path, std::ios::binary);
-            if (!f) return "";
-            return string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
-        };
+		std::uint64_t totalBytes = 0;
+		for (const auto& file : files) totalBytes += file.size;
 
-        string sidbData = readFile(scInfoDir + "\\SC Info.sidb");
-        string siddData = readFile(scInfoDir + "\\SC Info.sidd");
-        string txtData  = readFile(scInfoDir + "\\SC Info.txt");
+		HardwareInfo hwInfo;
+		json hardware;
+		hardware["netAdapterSerial"] = hwInfo.NetAdapterSerial();
+		hardware["volumeSerial"] = hwInfo.VolumeSerial();
+		hardware["systemBiosVersion"] = hwInfo.SystemBiosVersion();
+		hardware["processorName"] = hwInfo.ProcessorName();
+		hardware["winComputerName"] = hwInfo.WinComputerName();
+		hardware["hwProfile"] = hwInfo.HwProfile();
 
-        if (sidbData.empty() || siddData.empty() || txtData.empty()) {
-            logger.log("PushAuthorizeInfo: one or more SC Info files missing in %s.", scInfoDir.c_str());
-            return false;
-        }
+		json fileList = json::array();
+		for (const auto& file : files) {
+			fileList.push_back({
+				{"path", file.relativePath},
+				{"size", file.size},
+				{"sha256", file.sha256},
+				{"encoding", "base64"},
+				{"content", base64_encode(file.content)}
+			});
+		}
 
-        // SC Info.txt 作为 ProductId 使用，去除末尾换行/空白
-        while (!txtData.empty() &&
-               (txtData.back() == '\r' || txtData.back() == '\n' ||
-                txtData.back() == ' '  || txtData.back() == '\t')) {
-            txtData.pop_back();
-        }
+		json jreq;
+		jreq["schemaVersion"] = 1;
+		jreq["account"] = {
+			{"userID", identityResult.identity.userID},
+			{"dsid", identityResult.identity.dsid},
+			{"match", "low32"}
+		};
+		jreq["scInfo"] = {
+			{"rootKind", identityResult.identity.rootKind},
+			{"fileCount", files.size()},
+			{"totalBytes", totalBytes},
+			{"files", std::move(fileList)}
+		};
+		jreq["hardware"] = std::move(hardware);
 
-        HardwareInfo hwInfo;
-        json jreq;
-        jreq["udid"]          = m_udid;
-        jreq["dsid"]          = dsid;
-        jreq["ProductId"]     = txtData;
-        jreq["sidb_data"]     = base64_encode(sidbData);
-        jreq["sidd_data"]     = base64_encode(siddData);
-        jreq["netserial"]     = hwInfo.NetAdapterSerial();
-        jreq["volumeSerial"]  = hwInfo.VolumeSerial();
-        jreq["biosVersion"]   = hwInfo.SystemBiosVersion();
-        jreq["processorName"] = hwInfo.ProcessorName();
-        jreq["computerName"]  = hwInfo.WinComputerName();
-        jreq["hwProfile"]     = hwInfo.HwProfile();
+		outcome.userID = identityResult.identity.userID;
+		outcome.dsid = identityResult.identity.dsid;
+		outcome.matchedLow32 = identityResult.identity.userID;
+		outcome.fileCount = static_cast<std::uint32_t>(files.size());
+		outcome.totalBytes = totalBytes;
+		outcome.remoteCallMade = true;
 
-        auto res = m_cli->Post("/AppleRemoteAuth.aid/PushAuthorizeInfo", jreq.dump(), "application/json");
-        auto err = res.error();
-        if (err != Error::Success) {
-            logger.log("PushAuthorizeInfo HTTP error: %s", httplib::to_string(err).c_str());
-            return false;
-        }
+		auto res = m_cli->Post(
+			"/AppleRemoteAuth.aid/PushAuthorizeInfo",
+			jreq.dump(),
+			"application/json");
+		const auto err = res.error();
+		if (err != Error::Success || !res) {
+			outcome.errorCode = "SERVER_FAILED";
+			outcome.message = "HTTP error: " + httplib::to_string(err);
+			logger.log("PushAuthorizeInfo HTTP error: %s", outcome.message.c_str());
+			return outcome;
+		}
+		if (res->status < 200 || res->status >= 300) {
+			outcome.errorCode = "SERVER_FAILED";
+			outcome.message = "server returned HTTP " + std::to_string(res->status);
+			logger.log("PushAuthorizeInfo %s", outcome.message.c_str());
+			return outcome;
+		}
 
-        if (res->get_header_value("Content-Type") != "application/json") {
-            logger.log("PushAuthorizeInfo unexpected response content-type: %s",
-                       res->get_header_value("Content-Type").c_str());
-            return false;
-        }
+		string contentType = res->get_header_value("Content-Type");
+		const auto separator = contentType.find(';');
+		if (separator != string::npos) contentType.resize(separator);
+		contentType.erase(
+			std::remove_if(contentType.begin(), contentType.end(), [](unsigned char c) {
+				return std::isspace(c);
+			}),
+			contentType.end());
+		std::transform(contentType.begin(), contentType.end(), contentType.begin(), [](unsigned char c) {
+			return static_cast<char>(std::tolower(c));
+		});
+		if (contentType != "application/json") {
+			outcome.errorCode = "SERVER_FAILED";
+			outcome.message = "unexpected response content type: " + contentType;
+			logger.log("PushAuthorizeInfo %s", outcome.message.c_str());
+			return outcome;
+		}
 
-        json jres = json::parse(res->body);
-        bool ret = jres["ret"];
-        if (ret)
-            logger.log("PushAuthorizeInfo successfully.");
-        else
-            logger.log("PushAuthorizeInfo failed: %s", jres.value("msg", "").c_str());
-        return ret;
+		try {
+			const json jres = json::parse(res->body);
+			if (!jres.contains("ret") || !jres["ret"].is_boolean()) {
+				outcome.errorCode = "SERVER_FAILED";
+				outcome.message = "server response does not contain a boolean ret field";
+				logger.log("PushAuthorizeInfo %s", outcome.message.c_str());
+				return outcome;
+			}
+
+			outcome.ok = jres["ret"].get<bool>();
+			if (outcome.ok) {
+				outcome.errorCode.clear();
+				outcome.message = jres.value("msg", "");
+				logger.log("PushAuthorizeInfo successfully.");
+			} else {
+				outcome.errorCode = "SERVER_FAILED";
+				outcome.message = jres.value("msg", "server rejected the push");
+				logger.log("PushAuthorizeInfo failed: %s", outcome.message.c_str());
+			}
+			return outcome;
+		}
+		catch (const std::exception& e) {
+			outcome.errorCode = "SERVER_FAILED";
+			outcome.message = "invalid server JSON response: " + string(e.what());
+			logger.log("PushAuthorizeInfo %s", outcome.message.c_str());
+			return outcome;
+		}
 	}
 
 }

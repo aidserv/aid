@@ -1,10 +1,26 @@
 #pragma once
+#include <cstdint>
 #include <httplib.h>
 #include <memory> // for std::unique_ptr
+#include <string>
 #include "iTunesApi/simpleApi.h"
 namespace aid2 {
 	using namespace std;
 	using namespace httplib;
+
+	struct PushAuthorizeInfoOutcome
+	{
+		bool ok = false;
+		std::string errorCode;
+		std::string message;
+		std::uint32_t userID = 0;
+		std::uint64_t dsid = 0;
+		std::uint32_t matchedLow32 = 0;
+		std::uint32_t fileCount = 0;
+		std::uint64_t totalBytes = 0;
+		bool remoteCallMade = false;
+	};
+
 	class RemoteAuth
 	{
 	public:
@@ -60,12 +76,9 @@ namespace aid2 {
 		 */
 		bool GenerateRs(const string& grappa, long long dsid);
 		/**
-		 * 上传硬件信息和授权文件到服务器
-		 *
-		 * @param dsid 输入参数，Apple ID 的 dsid
-		 * @return 成功为true,否则为false
+		 * 读取并校验本地账号，然后上传 SC Info 与硬件信息。
 		 */
-		bool PushAuthorizeInfo(long long dsid);
+		PushAuthorizeInfoOutcome PushAuthorizeInfo();
 	private:
 		std::string m_udid;
 		unsigned long m_grappa_session_id = 0;  // grappa session id
