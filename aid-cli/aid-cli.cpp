@@ -93,10 +93,12 @@ static std::string get_config_path() {
 }
 
 
+static constexpr const char* kDefaultServer = "http://aid.aidserv.cn";
+
 struct Config {
-    std::string server;
+    std::string server = kDefaultServer;
     int64_t dsid = 0;
-    bool has_dsid = false;
+    bool has_dsid = true;
 };
 
 static bool load_config(Config &c) {
@@ -105,8 +107,14 @@ static bool load_config(Config &c) {
     if (!f) return false;
     try {
         json j; f >> j;
-        if (j.contains("server")) c.server = j["server"].get<std::string>();
-        if (j.contains("dsid")) { c.dsid = j["dsid"].get<int64_t>(); c.has_dsid = true; }
+        if (j.contains("server")) {
+            std::string server = j["server"].get<std::string>();
+            if (!server.empty()) c.server = std::move(server);
+        }
+        if (j.contains("dsid") && !j["dsid"].is_null()) {
+            c.dsid = j["dsid"].get<int64_t>();
+            c.has_dsid = true;
+        }
         return true;
     } catch (...) { return false; }
 }
@@ -246,9 +254,11 @@ static void print_general_help() {
 static void print_command_help(const std::string &cmd) {
 
     if (cmd == "config") {
-        std::cout << "Usage: aid-cli config set [--server <url>] [--dsid <long_long>]\n";
-        std::cout << "       aid-cli config get\n";
+        std::cout << "Usage: aid-cli config set [--server [url]] [--dsid <long_long>]\n";
+        std::cout << "       aid-cli config get [--server | --dsid] [--json]\n";
         std::cout << "Manage persistent configuration saved at ~/.aid/config.json\n";
+        std::cout << "  --server  Set/read the server URL; default: " << kDefaultServer << "\n";
+        std::cout << "  --dsid    Set/read the DSID; default: 0\n";
         return;
     }
     if (cmd == "device") {
@@ -316,11 +326,8 @@ int main(int argc, char** argv)
             std::string server;
             int64_t dsid = 0;
             const bool has_server = parse_arg_string(argc, argv, "--server", server);
+            const bool server_requested = has_flag(argc, argv, "--server");
             const ArgState dsid_state = parse_int64_option(argc, argv, "--dsid", dsid);
-            if (!has_server && dsid_state == ArgState::Missing) {
-                std::cerr << "config set requires --server <url> and/or --dsid <long_long>\n";
-                return 2;
-            }
             if (has_server && server.empty()) {
                 std::cerr << "--server cannot be empty\n";
                 return 2;
@@ -330,6 +337,7 @@ int main(int argc, char** argv)
                 return 2;
             }
             if (has_server) cfg.server = server;
+            else if (server_requested) cfg.server = kDefaultServer;
             if (dsid_state == ArgState::Valid) { cfg.dsid = dsid; cfg.has_dsid = true; }
             if (save_config(cfg)) {
                 json j{{"ok",true}, {"path", get_config_path()}};
@@ -342,6 +350,68 @@ int main(int argc, char** argv)
             }
         }
         if (argc >= 3 && std::string(argv[2]) == "get") {
+            const bool get_server = has_flag(argc, argv, "--server");
+            const bool get_dsid = has_flag(argc, argv, "--dsid");
+            const auto print_get_error = [&](const std::string& code, const std::string& message,
+                                             const std::string& key = std::string()) {
+                if (output_json) {
+                    json error{{"ok", false},
+                               {"error", {{"code", code}, {"message", message}}}};
+                    if (!key.empty()) error["key"] = key;
+                    print_json(error);
+                } else {
+                    std::cerr << message << "\n";
+                }
+            };
+
+            if (get_server && get_dsid) {
+                print_get_error(
+                    "INVALID_ARGUMENT",
+                    "config get accepts only one of --server or --dsid");
+                return 2;
+            }
+
+            for (int i = 3; i < argc; ++i) {
+                const std::string arg = argv[i];
+                if (arg == "--json" || arg == "--server" || arg == "--dsid") continue;
+                print_get_error(
+                    "INVALID_ARGUMENT",
+                    "unknown config get option: " + arg);
+                return 2;
+            }
+
+            if (get_server) {
+                if (cfg.server.empty()) {
+                    print_get_error(
+                        "CONFIG_VALUE_NOT_SET",
+                        "server is not configured",
+                        "server");
+                    return 3;
+                }
+                if (output_json) {
+                    print_json(json{{"ok", true}, {"key", "server"}, {"value", cfg.server}});
+                } else {
+                    std::cout << cfg.server << "\n";
+                }
+                return 0;
+            }
+
+            if (get_dsid) {
+                if (!cfg.has_dsid) {
+                    print_get_error(
+                        "CONFIG_VALUE_NOT_SET",
+                        "dsid is not configured",
+                        "dsid");
+                    return 3;
+                }
+                if (output_json) {
+                    print_json(json{{"ok", true}, {"key", "dsid"}, {"value", cfg.dsid}});
+                } else {
+                    std::cout << cfg.dsid << "\n";
+                }
+                return 0;
+            }
+
             json j;
             j["server"] = cfg.server;
             if (cfg.has_dsid) j["dsid"] = cfg.dsid; else j["dsid"] = nullptr;
