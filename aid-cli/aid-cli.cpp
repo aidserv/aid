@@ -21,6 +21,7 @@
 #include <atomic>
 #include <nlohmann/json.hpp>
 #include "aid2/aid2.h"
+#include "aid2/BinaryCookieReader.h"
 
 
 using json = nlohmann::json;
@@ -243,57 +244,77 @@ static void print_general_help() {
     std::cout << "Commands:\n";
     std::cout << "  config set|get         Manage persistent config (server, dsid)\n";
     std::cout << "  device                 List connected USB devices\n";
-    std::cout << "  pair <udid> [--wait]   Pair a device; optionally wait for Trust\n";
-    std::cout << "  auth <udid> [--dsid] [--server]   Authorize device (dsid precedence: CLI > config)\n";
-    std::cout << "  push [--server]        Push SC Info to server\n";
+    std::cout << "  pair <udid>            Pair or verify trust for a device\n";
+    std::cout << "  auth <udid>            Authorize a device\n";
+    std::cout << "  push                   Push current account and SC Info to the server\n";
     std::cout << "  install <udid> <path>  Install an IPA on a device\n";
-    std::cout << "  service [--ipa <path>] [--auto-pair]  Authorize connected devices and optionally install an IPA\n";
-    std::cout << "Use '<command> --help' for detailed help on a command.\n";
+    std::cout << "  service                Authorize connected devices and optionally install an IPA\n";
+    std::cout << "Run 'aid-cli <command> --help' for command options.\n";
 }
 
-static void print_command_help(const std::string &cmd) {
+static bool print_command_help(const std::string &cmd) {
 
     if (cmd == "config") {
-        std::cout << "Usage: aid-cli config set [--server [url]] [--dsid <long_long>]\n";
+        std::cout << "Usage: aid-cli config set [--server [url]] [--dsid <long_long>] [--json]\n";
         std::cout << "       aid-cli config get [--server | --dsid] [--json]\n";
-        std::cout << "Manage persistent configuration saved at ~/.aid/config.json\n";
-        std::cout << "  --server  Set/read the server URL; default: " << kDefaultServer << "\n";
-        std::cout << "  --dsid    Set/read the DSID; default: 0\n";
-        return;
+        std::cout << "Manage configuration stored at ~/.aid/config.json.\n";
+        std::cout << "  --server [url]  Server URL; omit url for " << kDefaultServer << "\n";
+        std::cout << "  --dsid N        DSID; 0 uses the server default\n";
+        std::cout << "  --json          Output structured JSON\n";
+        std::cout << "Defaults: server=" << kDefaultServer << ", dsid=0\n";
+        std::cout << "Without a field selector, config get prints the complete configuration.\n";
+        return true;
     }
     if (cmd == "device") {
         std::cout << "Usage: aid-cli device [--wait <seconds>] [--json]\n";
-        std::cout << "List connected devices: UDID and basic status.\n";
+        std::cout << "List connected USB devices.\n";
         std::cout << "  --wait N  Wait N seconds for device discovery (default: 1)\n";
         std::cout << "  --json    Output a JSON array\n";
-        return;
+        return true;
     }
     if (cmd == "pair") {
         std::cout << "Usage: aid-cli pair <udid> [--wait <seconds>] [--json]\n";
-        std::cout << "Pair a device. --wait retries while the device is awaiting Trust confirmation.\n";
-        return;
+        std::cout << "Pair a device, or confirm an existing trust relationship.\n";
+        std::cout << "  --wait N  Wait up to N seconds; 0 uses 5s discovery and no Trust retry (default: 0)\n";
+        std::cout << "  --json    Output a JSON result\n";
+        return true;
     }
     if (cmd == "auth") {
-        std::cout << "Usage: aid-cli auth <udid> [--dsid <long_long>] [--server <url>] [--wait <seconds>] [--json]\n";
-        std::cout << "Authorize a device. If --dsid omitted, will use dsid from config if present.\n";
-        return;
+        std::cout << "Usage: aid-cli auth <udid> [--dsid <long_long> | --from-cookie] [--server <url>] [--wait <seconds>] [--json]\n";
+        std::cout << "Authorize a device.\n";
+        std::cout << "  --dsid N       DSID to use; 0 uses the server default\n";
+        std::cout << "  --from-cookie  Read the current unique X-Dsid from Cookies.binarycookies\n";
+        std::cout << "  --server URL   Server URL for this authorization\n";
+        std::cout << "  --wait N       Wait up to N seconds for the device (default: 5)\n";
+        std::cout << "  --json         Output a JSON result\n";
+        std::cout << "Without --dsid or --from-cookie, the configured DSID is used.\n";
+        return true;
     }
     if (cmd == "push") {
         std::cout << "Usage: aid-cli push [--server <url>] [--json]\n";
-        std::cout << "Read X-Dsid from Cookies.binarycookies, validate it against SC Info, then push all SC Info files and hardware information.\n";
-        return;
+        std::cout << "Push the current account authorization data to the server.\n";
+        std::cout << "  --server URL  Server URL\n";
+        std::cout << "  --json        Output a JSON result\n";
+        return true;
     }
     if (cmd == "install") {
         std::cout << "Usage: aid-cli install <udid> <path> [--wait <seconds>] [--json]\n";
-        std::cout << "Install the specified IPA to the device.\n";
-        return;
+        std::cout << "Pair if necessary and install the specified IPA on the device.\n";
+        std::cout << "  --wait N  Wait up to N seconds for the device (default: 5)\n";
+        std::cout << "  --json    Output a JSON result\n";
+        return true;
     }
     if (cmd == "service") {
         std::cout << "Usage: aid-cli service [--ipa <path>] [--auto-pair] [--json]\n";
-        std::cout << "Authorize devices as they connect, then optionally install an IPA. Press Q then Enter to quit.\n";
-        return;
+        std::cout << "Authorize devices as they connect.\n";
+        std::cout << "  --ipa PATH    Install this IPA after each successful authorization\n";
+        std::cout << "  --auto-pair   Run pairing before authorization\n";
+        std::cout << "  --json        Output JSON events\n";
+        std::cout << "Press Q then Enter to quit.\n";
+        return true;
     }
     std::cout << "No help available for command: " << cmd << std::endl;
+    return false;
 }
 
 int main(int argc, char** argv)
@@ -314,8 +335,11 @@ int main(int argc, char** argv)
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--help" || std::string(argv[i]) == "-h") { helpRequested = true; break; }
     }
-    if (argc == 2 && helpRequested) { print_general_help(); return 0; }
-    if (argc >= 3 && (std::string(argv[2]) == "--help" || std::string(argv[2]) == "-h")) { print_command_help(cmd); return 0; }
+    if (helpRequested) {
+        if (cmd == "--help" || cmd == "-h") print_general_help();
+        else if (!print_command_help(cmd)) return 2;
+        return 0;
+    }
 
     // register callbacks so we maintain live device list when StartListen is active
     RegisterConnectCallback(OnDeviceConnect);
@@ -460,7 +484,8 @@ int main(int argc, char** argv)
         }
         else {
             if (ok) {
-                std::cout << "Push succeeded: userID=" << result.userID
+                std::cout << "Push succeeded: dsid=" << result.dsid
+                          << ", userID=" << result.userID
                           << ", files=" << result.fileCount
                           << ", bytes=" << result.totalBytes << std::endl;
             } else {
@@ -527,13 +552,73 @@ int main(int argc, char** argv)
             std::cerr << "auth requires <udid>\n"; return 2;
         }
         std::string udid = argv[2];
-        int64_t dsid = 0; bool has_dsid = false;
+        int64_t dsid = 0;
+        const bool from_cookie = has_flag(argc, argv, "--from-cookie");
         const ArgState dsid_state = parse_int64_option(argc, argv, "--dsid", dsid);
         if (dsid_state == ArgState::Invalid) {
             std::cerr << "--dsid must be a valid 64-bit integer\n"; return 2;
         }
-        if (dsid_state == ArgState::Valid) has_dsid = true;
-        else if (cfg.has_dsid) { dsid = cfg.dsid; has_dsid = true; }
+        if (from_cookie && dsid_state != ArgState::Missing) {
+            const std::string message = "auth accepts only one of --dsid or --from-cookie";
+            if (output_json) {
+                print_json(json{
+                    {"command", "auth"},
+                    {"udid", udid},
+                    {"ok", false},
+                    {"error", {{"code", "INVALID_ARGUMENT"}, {"message", message}}}
+                });
+            } else {
+                std::cerr << message << "\n";
+            }
+            return 2;
+        }
+
+        std::string dsid_source;
+        if (from_cookie) {
+            const auto cookie = aid2::local::ResolveXDsidFromCookies();
+            if (!cookie.ok) {
+                if (output_json) {
+                    print_json(json{
+                        {"command", "auth"},
+                        {"udid", udid},
+                        {"ok", false},
+                        {"remoteCallMade", false},
+                        {"dsidSource", "cookie"},
+                        {"error", {
+                            {"code", cookie.errorCode},
+                            {"message", cookie.message}
+                        }}
+                    });
+                } else {
+                    std::cerr << "Auth failed [" << cookie.errorCode << "]: "
+                              << cookie.message << "\n";
+                }
+                return 1;
+            }
+            if (cookie.dsid > static_cast<uint64_t>(INT64_MAX)) {
+                const std::string message = "X-Dsid exceeds the supported signed 64-bit range";
+                if (output_json) {
+                    print_json(json{
+                        {"command", "auth"},
+                        {"udid", udid},
+                        {"ok", false},
+                        {"remoteCallMade", false},
+                        {"dsidSource", "cookie"},
+                        {"error", {{"code", "DSID_OUT_OF_RANGE"}, {"message", message}}}
+                    });
+                } else {
+                    std::cerr << "Auth failed [DSID_OUT_OF_RANGE]: " << message << "\n";
+                }
+                return 1;
+            }
+            dsid = static_cast<int64_t>(cookie.dsid);
+            dsid_source = "cookie";
+        } else if (dsid_state == ArgState::Valid) {
+            dsid_source = "cli";
+        } else {
+            dsid = cfg.has_dsid ? cfg.dsid : 0;
+            dsid_source = "config";
+        }
         std::string server;
         if (parse_arg_string(argc, argv, "--server", server)) { Setaidserv(server.c_str()); }
         else if (!cfg.server.empty()) Setaidserv(cfg.server.c_str());
@@ -545,19 +630,50 @@ int main(int argc, char** argv)
         }
         ListenGuard listener;
         if (!listener.start() || !wait_for_device(udid, std::chrono::seconds(wait_seconds))) {
-            if (output_json) print_json(json{{"udid", udid}, {"ok", false}, {"error", "device not found"}});
+            if (output_json) {
+                print_json(json{
+                    {"command", "auth"},
+                    {"udid", udid},
+                    {"ok", false},
+                    {"remoteCallMade", false},
+                    {"dsid", dsid},
+                    {"dsidSource", dsid_source},
+                    {"usesServerDefault", dsid == 0},
+                    {"error", {{"code", "DEVICE_NOT_FOUND"}, {"message", "device not found"}}}
+                });
+            }
             else std::cerr << "Device not found: " << udid << "\n";
             return 1;
         }
-        auto status = AuthorizeDevice(udid.c_str(), has_dsid ? dsid : 0);
+
+        const auto status = AuthorizeDevice(udid.c_str(), dsid);
+        const bool ok = status == AuthorizeSuccess;
+        const std::string message = authorize_status_message(status);
         if (output_json) {
-            json j{{"udid", udid}, {"ok", status == AuthorizeSuccess},
-                   {"status", (int)status}, {"message", authorize_status_message(status)}};
+            json j{{"command", "auth"},
+                   {"udid", udid},
+                   {"ok", ok},
+                   {"remoteCallMade", true},
+                   {"status", static_cast<int>(status)},
+                   {"message", message},
+                   {"dsid", dsid},
+                   {"dsidSource", dsid_source},
+                   {"usesServerDefault", dsid == 0}};
+            if (!ok) {
+                j["error"] = {
+                    {"code", "AUTHORIZATION_FAILED"},
+                    {"message", message}
+                };
+            }
             print_json(j);
         } else {
-            std::cout << "udid: " << udid << " -> " << authorize_status_message(status) << std::endl;
+            std::cout << "udid: " << udid << " -> " << message
+                      << ", dsid=" << dsid
+                      << ", dsidSource=" << dsid_source
+                      << ", usesServerDefault=" << (dsid == 0 ? "true" : "false")
+                      << std::endl;
         }
-        return status == AuthorizeSuccess ? 0 : 1;
+        return ok ? 0 : 1;
     }
 
 

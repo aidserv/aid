@@ -36,6 +36,7 @@
     <ClInclude Include="iOSDevice.h" />
     <ClInclude Include="DeviceManager.h" />
     <ClInclude Include="HardwareInfo.h" />
+    <ClInclude Include="BinaryCookieReader.h" />
     <ClInclude Include="LocalAccountIdentity.h" />
   </ItemGroup>
   <ItemGroup>
@@ -60,6 +61,7 @@
     <ClCompile Include="iOSDevice.cpp" />
     <ClCompile Include="DeviceManager.cpp" />
     <ClCompile Include="HardwareInfo.cpp" />
+    <ClCompile Include="BinaryCookieReader.cpp" />
     <ClCompile Include="LocalAccountIdentity.cpp" />
   </ItemGroup>
 </Project>

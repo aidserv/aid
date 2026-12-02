@@ -15,7 +15,15 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\aid2\BinaryCookieReader.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
     <ClCompile Include="aid-cli.cpp">
+      <Filter>源文件</Filter>
+    </ClCompile>
+    <ClCompile Include="..\aid2\BinaryCookieReader.cpp">
       <Filter>源文件</Filter>
     </ClCompile>
   </ItemGroup>

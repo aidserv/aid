@@ -1,4 +1,6 @@
 #include <future>
+#include <condition_variable>
+#include <mutex>
 #include "DeviceManager.h"
 #include "iOSDevice.h"
 #include "iOSApplication.h"
@@ -11,6 +13,10 @@ using namespace std;
 using namespace aid2;
 static future<void> gfutListen;
 static CFRunLoopRef grunLoop;
+static std::mutex g_listenMutex;
+static std::condition_variable g_listenChanged;
+static bool g_listenReady = false;
+static bool g_listenSucceeded = false;
 static ConnectCallbackFunc ConnectCallback = nullptr; // 连接回调指针函数指针变量
 static DisconnectCallbackFunc  DisconnectCallback = nullptr; // 断开连接回调函数指针变量
 static string strAidservUrl;
@@ -83,27 +89,69 @@ void TransferCertificate(const char* rootcert, const char* clientkey, const char
 
 bool StartListen()
 {
+	{
+		std::lock_guard<std::mutex> lock(g_listenMutex);
+		g_listenReady = false;
+		g_listenSucceeded = false;
+		grunLoop = nullptr;
+	}
+
 	gfutListen = async(launch::async, [] {
 		void* subscribe = nullptr;
 		int ret = AMDeviceNotificationSubscribe(device_notification_callback, 0, 0, 0, &subscribe);
 		if (ret) {
 			logger.log("StartListen failed." );
+			{
+				std::lock_guard<std::mutex> lock(g_listenMutex);
+				g_listenReady = true;
+				g_listenSucceeded = false;
+			}
+			g_listenChanged.notify_all();
 			return;
 		}
-		grunLoop = CFRunLoopGetCurrent();
+		CFRunLoopRef runLoop = CFRunLoopGetCurrent();
+		{
+			std::lock_guard<std::mutex> lock(g_listenMutex);
+			grunLoop = runLoop;
+			g_listenReady = true;
+			g_listenSucceeded = runLoop != nullptr;
+		}
+		g_listenChanged.notify_all();
 		CFRunLoopRun();
-		AMDeviceNotificationUnsubscribe(subscribe);
-		CFRelease(subscribe);
+		if (subscribe) {
+			AMDeviceNotificationUnsubscribe(subscribe);
+		}
 		return;
 		});
+
+	std::unique_lock<std::mutex> lock(g_listenMutex);
+	g_listenChanged.wait(lock, [] { return g_listenReady; });
+	if (!g_listenSucceeded) {
+		lock.unlock();
+		if (gfutListen.valid()) gfutListen.wait();
+		logger.log("StartListen failed.");
+		return false;
+	}
+
 	logger.log("StartListen success.");
 	return true;
 }
 
 bool StopListen()
 {
-	CFRunLoopStop(grunLoop);
-	gfutListen.wait();
+	CFRunLoopRef runLoop = nullptr;
+	{
+		std::lock_guard<std::mutex> lock(g_listenMutex);
+		runLoop = grunLoop;
+	}
+	if (runLoop) CFRunLoopStop(runLoop);
+	if (gfutListen.valid()) gfutListen.wait();
+	{
+		std::lock_guard<std::mutex> lock(g_listenMutex);
+		grunLoop = nullptr;
+		g_listenReady = false;
+		g_listenSucceeded = false;
+	}
 	logger.log("StopListen success.");
 	return true;
 }

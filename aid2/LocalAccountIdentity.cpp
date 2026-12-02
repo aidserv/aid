@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <charconv>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -15,6 +14,7 @@
 #include <system_error>
 
 #include "HardwareInfo.h"
+#include "BinaryCookieReader.h"
 
 #pragma comment(lib, "bcrypt.lib")
 
@@ -23,8 +23,6 @@ namespace {
 
 constexpr std::uint32_t kSiddVersion = 0x00010001;
 constexpr std::size_t kAtomHeaderSize = 20;
-constexpr std::uint32_t kMaxCookiePages = 1'000'000;
-constexpr std::uint32_t kMaxCookiesPerPage = 1'000'000;
 constexpr int kMaxAtomDepth = 64;
 
 constexpr std::array<std::uint8_t, 16> kSiddIv = {
@@ -34,13 +32,7 @@ constexpr std::array<std::uint8_t, 16> kSiddIv = {
 
 struct AccountSource {
     std::filesystem::path scInfoDirectory;
-    std::filesystem::path cookieFile;
     std::string rootKind;
-};
-
-struct CookieDsid {
-    std::uint64_t value = 0;
-    std::filesystem::path sourceFile;
 };
 
 std::filesystem::path EnvironmentPath(const wchar_t* name) {
@@ -68,7 +60,6 @@ std::string PathKey(const std::filesystem::path& path) {
 void AddSource(
     std::vector<AccountSource>& sources,
     const std::filesystem::path& scInfoDirectory,
-    const std::filesystem::path& cookieFile,
     const std::string& rootKind) {
     std::error_code ec;
     if (!std::filesystem::is_directory(scInfoDirectory, ec) || ec) return;
@@ -78,7 +69,7 @@ void AddSource(
         return PathKey(source.scInfoDirectory) == key;
     });
     if (duplicate == sources.end()) {
-        sources.push_back({scInfoDirectory, cookieFile, rootKind});
+        sources.push_back({scInfoDirectory, rootKind});
     }
 }
 
@@ -86,14 +77,12 @@ std::vector<AccountSource> DiscoverAccountSources() {
     std::vector<AccountSource> sources;
 
     const auto programData = EnvironmentPath(L"PROGRAMDATA");
-    const auto appData = EnvironmentPath(L"APPDATA");
     const auto localAppData = EnvironmentPath(L"LOCALAPPDATA");
 
     if (!programData.empty()) {
         AddSource(
             sources,
             programData / L"Apple Computer" / L"iTunes" / L"SC Info",
-            appData / L"Apple Computer" / L"iTunes" / L"Cookies" / L"Cookies.binarycookies",
             "traditional");
     }
 
@@ -116,7 +105,6 @@ std::vector<AccountSource> DiscoverAccountSources() {
             AddSource(
                 sources,
                 roaming / L"Apple Computer" / L"iTunes" / L"SC Info",
-                roaming / L"Apple Computer" / L"iTunes" / L"Cookies" / L"Cookies.binarycookies",
                 "uwp");
         }
     }
@@ -150,155 +138,11 @@ bool ReadFileBytes(const std::filesystem::path& path, std::string& data, std::st
     return true;
 }
 
-std::uint32_t ReadU32LE(const std::string& data, std::size_t offset) {
-    return static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset])) |
-           (static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset + 1])) << 8) |
-           (static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset + 2])) << 16) |
-           (static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset + 3])) << 24);
-}
-
 std::uint32_t ReadU32BE(const std::string& data, std::size_t offset) {
     return (static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset])) << 24) |
            (static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset + 1])) << 16) |
            (static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset + 2])) << 8) |
            static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset + 3]));
-}
-
-bool EqualsAsciiIgnoreCase(const std::string& value, const char* expected) {
-    const std::size_t expectedSize = std::char_traits<char>::length(expected);
-    if (value.size() != expectedSize) return false;
-    for (std::size_t i = 0; i < value.size(); ++i) {
-        const unsigned char actual = static_cast<unsigned char>(value[i]);
-        const unsigned char wanted = static_cast<unsigned char>(expected[i]);
-        if (std::tolower(actual) != std::tolower(wanted)) return false;
-    }
-    return true;
-}
-
-bool ReadCString(
-    const std::string& data,
-    std::size_t start,
-    std::size_t limit,
-    std::string& value) {
-    if (start >= limit || start >= data.size()) return false;
-    const std::size_t end = data.find('\0', start);
-    if (end == std::string::npos || end >= limit) return false;
-    value.assign(data.data() + start, end - start);
-    return true;
-}
-
-bool ParseCookieDsids(
-    const std::filesystem::path& path,
-    std::vector<std::uint64_t>& values,
-    std::string& errorMessage) {
-    std::string data;
-    if (!ReadFileBytes(path, data, errorMessage)) return false;
-    if (data.size() < 8 || data.compare(0, 4, "cook") != 0) {
-        errorMessage = "invalid binarycookies header: " + path.generic_u8string();
-        return false;
-    }
-
-    const std::uint32_t pageCount = ReadU32BE(data, 4);
-    if (pageCount == 0 || pageCount > kMaxCookiePages) {
-        errorMessage = "invalid binarycookies page count: " + path.generic_u8string();
-        return false;
-    }
-
-    const std::uint64_t tableEnd64 = 8ULL + static_cast<std::uint64_t>(pageCount) * 4ULL;
-    if (tableEnd64 > data.size()) {
-        errorMessage = "truncated binarycookies page table: " + path.generic_u8string();
-        return false;
-    }
-    std::size_t pageStart = static_cast<std::size_t>(tableEnd64);
-
-    for (std::uint32_t pageIndex = 0; pageIndex < pageCount; ++pageIndex) {
-        const std::uint32_t pageSize = ReadU32BE(data, 8ULL + pageIndex * 4ULL);
-        if (pageSize < 8 || pageStart + pageSize > data.size()) {
-            errorMessage = "invalid binarycookies page size: " + path.generic_u8string();
-            return false;
-        }
-
-        const std::size_t pageEnd = pageStart + pageSize;
-        const std::uint32_t cookieCount = ReadU32LE(data, pageStart + 4);
-        if (cookieCount > kMaxCookiesPerPage) {
-            errorMessage = "invalid binarycookies record count: " + path.generic_u8string();
-            return false;
-        }
-        const std::uint64_t recordTableEnd64 =
-            static_cast<std::uint64_t>(pageStart) + 8ULL + static_cast<std::uint64_t>(cookieCount) * 4ULL;
-        if (recordTableEnd64 > pageEnd) {
-            errorMessage = "truncated binarycookies record table: " + path.generic_u8string();
-            return false;
-        }
-
-        for (std::uint32_t cookieIndex = 0; cookieIndex < cookieCount; ++cookieIndex) {
-            const std::uint32_t recordOffset =
-                ReadU32LE(data, pageStart + 8ULL + static_cast<std::size_t>(cookieIndex) * 4ULL);
-            const std::uint64_t recordStart64 = static_cast<std::uint64_t>(pageStart) + recordOffset;
-            if (recordStart64 + 32ULL > pageEnd) {
-                errorMessage = "invalid binarycookies record offset: " + path.generic_u8string();
-                return false;
-            }
-            const std::size_t recordStart = static_cast<std::size_t>(recordStart64);
-
-            const std::uint32_t nameOffset = ReadU32LE(data, recordStart + 20);
-            const std::uint32_t valueOffset = ReadU32LE(data, recordStart + 28);
-            const std::uint64_t nameStart64 =
-                static_cast<std::uint64_t>(recordStart) + static_cast<std::uint64_t>(nameOffset);
-            const std::uint64_t valueStart64 =
-                static_cast<std::uint64_t>(recordStart) + static_cast<std::uint64_t>(valueOffset);
-            if (nameStart64 >= pageEnd || valueStart64 >= pageEnd) {
-                errorMessage = "invalid binarycookies field offset: " + path.generic_u8string();
-                return false;
-            }
-
-            std::string name;
-            if (!ReadCString(data, static_cast<std::size_t>(nameStart64), pageEnd, name)) {
-                errorMessage = "unterminated binarycookies name: " + path.generic_u8string();
-                return false;
-            }
-            if (!EqualsAsciiIgnoreCase(name, "X-Dsid")) continue;
-
-            std::string cookieValue;
-            if (!ReadCString(data, static_cast<std::size_t>(valueStart64), pageEnd, cookieValue)) {
-                errorMessage = "unterminated X-Dsid cookie value: " + path.generic_u8string();
-                return false;
-            }
-            while (!cookieValue.empty() &&
-                   std::isspace(static_cast<unsigned char>(cookieValue.front()))) {
-                cookieValue.erase(cookieValue.begin());
-            }
-            while (!cookieValue.empty() &&
-                   std::isspace(static_cast<unsigned char>(cookieValue.back()))) {
-                cookieValue.pop_back();
-            }
-
-            std::uint64_t dsid = 0;
-            const auto parsed = std::from_chars(
-                cookieValue.data(),
-                cookieValue.data() + cookieValue.size(),
-                dsid,
-                10);
-            if (parsed.ec != std::errc() ||
-                parsed.ptr != cookieValue.data() + cookieValue.size() ||
-                dsid == 0) {
-                errorMessage = "X-Dsid is not a positive 64-bit integer in " +
-                               path.generic_u8string();
-                return false;
-            }
-            values.push_back(dsid);
-        }
-
-        pageStart = pageEnd;
-    }
-
-    std::sort(values.begin(), values.end());
-    values.erase(std::unique(values.begin(), values.end()), values.end());
-    if (values.empty()) {
-        errorMessage = "X-Dsid cookie not found in " + path.generic_u8string();
-        return false;
-    }
-    return true;
 }
 
 bool HashDigest(
@@ -689,73 +533,38 @@ IdentityResult ResolveAccountIdentity() {
         return result;
     }
 
-    std::vector<CookieDsid> cookieDsids;
-    std::set<std::string> parsedCookieFiles;
-    std::string lastCookieError;
-    for (const auto& source : sources) {
-        if (source.cookieFile.empty()) continue;
-        const std::string key = PathKey(source.cookieFile);
-        if (!parsedCookieFiles.insert(key).second) continue;
-
-        std::error_code ec;
-        if (!std::filesystem::is_regular_file(source.cookieFile, ec) || ec) continue;
-
-        std::vector<std::uint64_t> values;
-        std::string error;
-        if (ParseCookieDsids(source.cookieFile, values, error)) {
-            for (const auto value : values) {
-                cookieDsids.push_back({value, source.cookieFile});
-            }
-        } else {
-            lastCookieError = error;
-        }
-    }
-    if (cookieDsids.empty()) {
-        result.errorCode = "COOKIE_NOT_FOUND";
-        result.message = lastCookieError.empty()
-            ? "Cookies.binarycookies containing X-Dsid was not found"
-            : lastCookieError;
+    const auto cookie = ResolveXDsidFromCookies();
+    if (!cookie.ok) {
+        result.errorCode = cookie.errorCode;
+        result.message = cookie.message;
         return result;
     }
 
-    std::sort(cookieDsids.begin(), cookieDsids.end(), [](const CookieDsid& left, const CookieDsid& right) {
-        return left.value < right.value;
-    });
-    cookieDsids.erase(
-        std::unique(cookieDsids.begin(), cookieDsids.end(), [](const CookieDsid& left, const CookieDsid& right) {
-            return left.value == right.value;
-        }),
-        cookieDsids.end());
-
     struct Match {
         AccountSource source;
-        std::uint64_t dsid;
         std::uint32_t userID;
     };
     std::vector<Match> matches;
     for (const auto& pair : parsedSources) {
         for (const auto userID : pair.second) {
-            for (const auto& cookie : cookieDsids) {
-                if (static_cast<std::uint32_t>(cookie.value) == userID) {
-                    matches.push_back({pair.first, cookie.value, userID});
-                }
+            if (static_cast<std::uint32_t>(cookie.dsid) == userID) {
+                matches.push_back({pair.first, userID});
             }
         }
     }
 
     std::sort(matches.begin(), matches.end(), [](const Match& left, const Match& right) {
-        if (left.dsid != right.dsid) return left.dsid < right.dsid;
         return left.userID < right.userID;
     });
     matches.erase(
         std::unique(matches.begin(), matches.end(), [](const Match& left, const Match& right) {
-            return left.dsid == right.dsid && left.userID == right.userID;
+            return left.userID == right.userID;
         }),
         matches.end());
 
     if (matches.empty()) {
         result.errorCode = "ACCOUNT_MISMATCH";
-        result.identity.dsid = cookieDsids.front().value;
+        result.identity.dsid = cookie.dsid;
         result.identity.userID = *availableUserIds.begin();
         result.message =
             "SC Info userID and X-Dsid do not match in their low 32 bits";
@@ -769,11 +578,11 @@ IdentityResult ResolveAccountIdentity() {
 
     const auto& match = matches.front();
     result.ok = true;
-    result.identity.dsid = match.dsid;
+    result.identity.dsid = cookie.dsid;
     result.identity.userID = match.userID;
     result.identity.rootKind = match.source.rootKind;
     result.identity.scInfoDirectory = match.source.scInfoDirectory;
-    result.identity.cookieFile = match.source.cookieFile;
+    result.identity.cookieFile = cookie.cookieFile;
     return result;
 }
 
