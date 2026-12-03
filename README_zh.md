@@ -16,16 +16,18 @@ aid2 可以授权 iOS 设备并安装 IPA，功能类似爱思助手、鲨漏验
 
 ## 商业授权与私有化部署
 
-在 Linux、macOS、安卓、ARM 嵌入式系统中进行商业集成、OEM 再分发，或私有化部署 `aidserv`，需要单独获得商业授权。
+本仓库源码遵循 Apache License 2.0。
 
-商业授权可包含：
+社区构建未提供的专业服务和支持型交付，可通过单独的商业协议获得：
 
-- 跨平台客户端集成
-- OEM 与再分发授权
-- `aidserv` 私有化部署
+- 跨平台移植与商业集成
+- OEM 集成与定制
+- 受支持的 `aidserv` 私有化部署
 - 年度维护与兼容性更新
 
-社区使用仍遵循仓库许可证。商业使用必须遵守适用法律、Apple 条款，并确保客户有权使用相关账号、设备和 IPA 文件。
+这些协议覆盖专业服务、受支持的构建、部署和商业支持，不限制 Apache License 2.0 已授予的权利。
+
+所有使用均须遵守适用法律、Apple 条款，并确保用户有权使用相关账号、设备和 IPA 文件。
 
 联系方式：
 
@@ -46,13 +48,20 @@ aid2 可以授权 iOS 设备并安装 IPA，功能类似爱思助手、鲨漏验
 
 ## 环境要求
 
-- Windows 10 或更新版本
-- Visual Studio 2022，包含 C++ 工具链
-- 非 Microsoft Store 版本的 iTunes
-- Vcpkg
-- OpenSSL
-- nlohmann-json
-- zlib
+### 运行环境
+
+- Windows 10 或更新版本。
+- 非 Microsoft Store 版本的 iTunes。
+
+### 源码编译环境
+
+- Visual Studio 2022，包含 C++ 工具链。
+- Vcpkg。
+- OpenSSL。
+- nlohmann-json。
+- zlib。
+
+当前公开源码编译说明面向 Windows。Linux、macOS、安卓和 ARM 构建通过商业移植或定制交付提供。
 
 目前不支持 Microsoft Store 版本的 iTunes。
 
@@ -99,7 +108,7 @@ x64\Debug
 x64\Release
 ```
 
-输出目录中应包含 `aid-cli.exe`、`aid2.dll`，以及对应的 zlib 运行库：Debug 为 `zlibd1.dll`，Release 为 `zlib1.dll`。
+两个输出目录均包含 `aid-cli.exe` 和 `aid2.dll`。Debug 输出还需附带 `zlibd1.dll`；Release 输出无需额外 zlib 运行库。
 
 ## 命令行用法
 
@@ -123,7 +132,7 @@ dsid   = 0
 
 ```cmd
 aid-cli config set
-aid-cli config set --server http://aid.aidserv.cn --dsid 123456789
+aid-cli config set --server http://aid.aidserv.cn --dsid <dsid>
 aid-cli config get
 aid-cli config get --server
 aid-cli config get --dsid
@@ -162,7 +171,7 @@ aid-cli auth <udid> --dsid 0
 使用明确的 DSID：
 
 ```cmd
-aid-cli auth <udid> --dsid 123456789
+aid-cli auth <udid> --dsid <dsid>
 ```
 
 从 iTunes 的 `Cookies.binarycookies` 读取当前 `X-Dsid`：
@@ -190,8 +199,11 @@ aid-cli push --server http://aid.aidserv.cn
 aid-cli push --json
 ```
 
+`push` 会上传 SC Info 授权相关文件和主机硬件信息，使用前请阅读[安全与隐私](#安全与隐私)。
+
 推送流程：
 
+- 不会上传 Apple ID 密码。
 - 从 `Cookies.binarycookies` 读取完整 `X-Dsid`。
 - 从 `SC Info.sidd` 提取 SC Info userID。
 - 只有两者低 32 位一致时才继续。
@@ -239,8 +251,10 @@ aid-cli config set --server http://aid.aidserv.cn
 aid-cli push --server http://aid.aidserv.cn --json
 ```
 
+如果 `push` 提示账号不一致，请确认 iTunes 登录的是同一个 Apple ID，并且【对这台电脑授权】已成功完成。
+
 4. `push` 成功后，在 iTunes 中使用同一个 Apple ID 下载目标 IPA。
-5. 将下载的 IPA 发送给接收用户。
+5. 将下载的 IPA 发送给接收用户，分享时不要删除其中的 `iTunesMetadata.plist`。
 
 #### 接收者电脑
 
@@ -261,11 +275,11 @@ aid-cli service --ipa "path\to\Example.ipa" --auto-pair
 
 服务模式会自动授权连接的设备并安装 IPA。按 `Q` 后回车可停止。
 
-如果 `push` 提示账号不一致，请确认 iTunes 登录的是同一个 Apple ID，并且【对这台电脑授权】已成功完成。
-
 ## 授权测试
 
-安装完成后，打开对应 App，检查是否要求输入 Apple ID 和密码。如果需要重新进行首次授权测试，请通过【设置】>【通用】>【传输或还原 iPhone】>【抹掉所有内容和设置】还原设备。
+安装完成后，打开对应 App，检查是否要求输入 Apple ID 和密码。
+
+如果需要重新进行首次授权测试，请通过【设置】>【通用】>【传输或还原 iPhone】>【抹掉所有内容和设置】还原设备。该操作仅应在已备份数据的专用测试设备上执行。
 
 ## 安全与隐私
 
@@ -293,4 +307,28 @@ PushAuthorizeInfoStatus PushAuthorizeInfo(
     PushAuthorizeInfoResult* result);
 ```
 
-设备连接回调、监听线程启动和停止等其他接口也定义在 `aid2.h` 中。
+设备操作所需的基础初始化顺序：
+
+```cpp
+RegisterConnectCallback(OnDeviceConnect);
+RegisterDisconnectCallback(OnDeviceDisconnect);
+Setaidserv("http://aid.aidserv.cn");
+
+// 服务器要求双向 TLS 时可选。
+// TransferCertificate(rootCert, clientKey, clientCert);
+
+StartListen();
+if (AuthorizeDevice(udid, 0) == AuthorizeSuccess) {
+    InstallApplication(udid, ipaPath);
+}
+StopListen();
+```
+
+使用远程授权或 `push` 前必须调用 `Setaidserv()` 设置服务器地址。调用设备相关 API 前必须先通过 `StartListen()` 接收设备连接回调。
+
+`push` 不要求启动设备监听：
+
+```cpp
+PushAuthorizeInfoResult pushResult{};
+PushAuthorizeInfoStatus pushStatus = PushAuthorizeInfo(&pushResult);
+```

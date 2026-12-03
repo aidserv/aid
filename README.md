@@ -16,16 +16,18 @@ The project includes:
 
 ## Commercial Licensing and Private Deployment
 
-Commercial integration on Linux, macOS, Android, ARM embedded systems, OEM redistribution, and private deployment of `aidserv` require a separate commercial license.
+The source code in this repository is licensed under the Apache License 2.0.
 
-Commercial licensing can cover:
+Separate commercial agreements are available for professional services and supported deliverables that are not provided by the community build:
 
-- Cross-platform client integration
-- OEM and redistribution rights
-- Private `aidserv` deployment
+- Cross-platform ports and commercial integration
+- OEM integration and customization
+- Supported private deployment of `aidserv`
 - Annual maintenance and compatibility updates
 
-Community use remains subject to the repository license. Commercial use must comply with applicable law, Apple terms, and the customer's authorization to use the relevant accounts, devices, and IPA files.
+These agreements cover services, supported builds, deployment, and commercial support. They do not restrict rights granted by the Apache License 2.0.
+
+All use must comply with applicable law, Apple terms, and the user's authorization to use the relevant accounts, devices, and IPA files.
 
 Contact:
 
@@ -46,13 +48,20 @@ Contact:
 
 ## Requirements
 
-- Windows 10 or later
-- Visual Studio 2022 with C++
-- A non-Microsoft-Store iTunes installation
-- Vcpkg
-- OpenSSL
-- nlohmann-json
-- zlib
+### Runtime
+
+- Windows 10 or later.
+- A non-Microsoft-Store iTunes installation.
+
+### Build from source
+
+- Visual Studio 2022 with C++.
+- Vcpkg.
+- OpenSSL.
+- nlohmann-json.
+- zlib.
+
+The public source-build instructions target Windows. Linux, macOS, Android, and ARM builds are provided through commercial porting or custom delivery.
 
 Microsoft Store versions of iTunes are not currently supported.
 
@@ -99,7 +108,7 @@ x64\Debug
 x64\Release
 ```
 
-Both directories should contain `aid-cli.exe`, `aid2.dll`, and the required zlib runtime DLL (`zlibd1.dll` for Debug or `zlib1.dll` for Release).
+Both directories contain `aid-cli.exe` and `aid2.dll`. The Debug output also requires `zlibd1.dll`; the Release output requires no additional zlib runtime DLL.
 
 ## Command-Line Usage
 
@@ -123,7 +132,7 @@ dsid   = 0
 
 ```cmd
 aid-cli config set
-aid-cli config set --server http://aid.aidserv.cn --dsid 123456789
+aid-cli config set --server http://aid.aidserv.cn --dsid <dsid>
 aid-cli config get
 aid-cli config get --server
 aid-cli config get --dsid
@@ -162,7 +171,7 @@ aid-cli auth <udid> --dsid 0
 Use an explicit DSID:
 
 ```cmd
-aid-cli auth <udid> --dsid 123456789
+aid-cli auth <udid> --dsid <dsid>
 ```
 
 Read the current iTunes `X-Dsid` from `Cookies.binarycookies`:
@@ -190,8 +199,11 @@ aid-cli push --server http://aid.aidserv.cn
 aid-cli push --json
 ```
 
+Push uploads authorization-related SC Info files and host hardware information. Review [Security and Privacy](#security-and-privacy) before use.
+
 Push mode:
 
+- Does not upload the Apple ID password.
 - Reads the complete `X-Dsid` from `Cookies.binarycookies`.
 - Extracts the SC Info userID from `SC Info.sidd`.
 - Continues only when the low 32 bits match.
@@ -239,8 +251,10 @@ aid-cli config set --server http://aid.aidserv.cn
 aid-cli push --server http://aid.aidserv.cn --json
 ```
 
+If `push` reports an account mismatch, verify that iTunes is signed in to the same Apple ID and that `Authorize This Computer` completed successfully.
+
 4. After `push` succeeds, download the target IPA from iTunes with the same Apple ID.
-5. Send the downloaded IPA to the receiving user.
+5. Send the downloaded IPA to the receiving user without removing `iTunesMetadata.plist`.
 
 #### Receiving computer
 
@@ -261,11 +275,11 @@ aid-cli service --ipa "path\to\Example.ipa" --auto-pair
 
 Service mode automatically authorizes the connected device and installs the IPA. Press `Q` and Enter to stop.
 
-If `push` reports an account mismatch, verify that iTunes is signed in to the same Apple ID and that `Authorize This Computer` completed successfully.
-
 ## Authorization Testing
 
-After installing an app, open it on the device and check whether it requests an Apple ID and password. To repeat a first-time authorization test, erase the device through **Settings** > **General** > **Transfer or Reset iPhone** > **Erase All Content and Settings**.
+After installing an app, open it on the device and check whether it requests an Apple ID and password.
+
+To repeat a first-time authorization test, erase the device through **Settings** > **General** > **Transfer or Reset iPhone** > **Erase All Content and Settings**. Perform this only on a dedicated test device after taking a backup.
 
 ## Security and Privacy
 
@@ -293,4 +307,28 @@ PushAuthorizeInfoStatus PushAuthorizeInfo(
     PushAuthorizeInfoResult* result);
 ```
 
-Device discovery callbacks and listener lifecycle functions are also available in `aid2.h`.
+Required initialization for device operations:
+
+```cpp
+RegisterConnectCallback(OnDeviceConnect);
+RegisterDisconnectCallback(OnDeviceDisconnect);
+Setaidserv("http://aid.aidserv.cn");
+
+// Optional for server configurations that require mutual TLS.
+// TransferCertificate(rootCert, clientKey, clientCert);
+
+StartListen();
+if (AuthorizeDevice(udid, 0) == AuthorizeSuccess) {
+    InstallApplication(udid, ipaPath);
+}
+StopListen();
+```
+
+`Setaidserv()` must be called before authorization or push operations that use the remote server. `StartListen()` is required to receive device connection callbacks before using the device APIs.
+
+Push can be called without starting the device listener:
+
+```cpp
+PushAuthorizeInfoResult pushResult{};
+PushAuthorizeInfoStatus pushStatus = PushAuthorizeInfo(&pushResult);
+```
