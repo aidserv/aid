@@ -5,9 +5,9 @@
   <a href="./README_zh.md"><strong>简体中文（当前）</strong></a>
 </p>
 
-# aid2：总览
+# aid：总览
 
-aid2 可以授权 iOS 设备并安装 IPA，功能类似爱思助手、鲨漏验机和 3uTools。设备通过 aid-cli auth 完成授权后，再使用 aid-cli install 安装 IPA 时不需要重新输入 Apple ID 密码。
+aid 可以授权 iOS 设备并安装 IPA，功能类似爱思助手、鲨漏验机和 3uTools。设备通过 aid-cli auth 完成授权后，再使用 aid-cli install 安装 IPA 时不需要重新输入 Apple ID 密码。
 
 项目主要包含：
 
@@ -92,6 +92,8 @@ git clone https://github.com/microsoft/vcpkg
 - [Windows 32 位版 iTunes 12.13.9](https://secure-appldnld.apple.com/itunes12/042-62514-20231023-50B51FD0-68B9-4F27-989D-B226D7A42BEC/iTunesSetup.exe)
 - [Windows 64 位版 iTunes 12.6.5.3](https://secure-appldnld.apple.com/itunes12/091-87819-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes64Setup.exe)
 - [macOS 64 位版 iTunes 12.6.5.3](https://secure-appldnld.apple.com/itunes12/091-87821-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes12.6.5.dmg)
+
+> 提示：iTunes 12.6.5.3 是最后一个支持下载 IPA 的版本。如需从 iTunes 下载 IPA，请使用此版本。
 
 ## 编译
 

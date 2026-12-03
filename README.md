@@ -5,9 +5,9 @@
   <a href="./README_zh.md"><strong>简体中文</strong></a>
 </p>
 
-# aid2: Overview
+# aid: Overview
 
-aid2 authorizes iOS devices and installs IPA files. It provides functionality similar to i4Tools (AiSi Assistant), ShaLou device inspector, and 3uTools. After a device has been authorized with aid2, installing an IPA through aid2 does not require the Apple ID password again.
+aid authorizes iOS devices and installs IPA files. It provides functionality similar to i4Tools (AiSi Assistant), ShaLou device inspector, and 3uTools. After a device has been authorized with aid2, installing an IPA through aid2 does not require the Apple ID password again.
 
 The project includes:
 
@@ -92,6 +92,8 @@ If you use another Vcpkg location or triplet, configure the Visual Studio vcpkg 
 - [iTunes 12.13.9 for 32-bit Windows](https://secure-appldnld.apple.com/itunes12/042-62514-20231023-50B51FD0-68B9-4F27-989D-B226D7A42BEC/iTunesSetup.exe)
 - [iTunes 12.6.5.3 for 64-bit Windows](https://secure-appldnld.apple.com/itunes12/091-87819-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes64Setup.exe)
 - [iTunes 12.6.5.3 for 64-bit macOS](https://secure-appldnld.apple.com/itunes12/091-87821-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes12.6.5.dmg)
+
+> Note: iTunes 12.6.5.3 is the last version that supports downloading IPA files. Use this version if you need to download IPAs from iTunes.
 
 ## Build
 
