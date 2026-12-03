@@ -7,121 +7,290 @@
 
 # aid2: Overview
 
-aid2 authorizes iOS devices and installs apps in a way similar to i4Tools (AiSi Assistant), ShaLou device inspector, and 3uTools. After a device has been authorized with aid2, installing an IPA file does not require an Apple account or password.
+aid2 authorizes iOS devices and installs IPA files. It provides functionality similar to i4Tools (AiSi Assistant), ShaLou device inspector, and 3uTools. After a device has been authorized with aid2, installing an IPA through aid2 does not require the Apple ID password again.
 
-For commercial applications that need to run on Linux, macOS, Android, Raspberry Pi, and other development boards, please contact:
+The project includes:
+
+- `aid2.dll`: device pairing, authorization, IPA installation, and remote authorization support.
+- `aid-cli.exe`: command-line access to device discovery, configuration, authorization, IPA installation, SC Info upload, and continuous USB service mode.
+
+## Commercial Licensing and Private Deployment
+
+Commercial integration on Linux, macOS, Android, ARM embedded systems, OEM redistribution, and private deployment of `aidserv` require a separate commercial license.
+
+Commercial licensing can cover:
+
+- Cross-platform client integration
+- OEM and redistribution rights
+- Private `aidserv` deployment
+- Annual maintenance and compatibility updates
+
+Community use remains subject to the repository license. Commercial use must comply with applicable law, Apple terms, and the customer's authorization to use the relevant accounts, devices, and IPA files.
+
+Contact:
 
 - Email: 2277695881@qq.com
 - QQ: 2277695881
 
-## Table of Contents
+## Contents
 
-- [aid2: Overview](#aid2-overview)
-- [Table of Contents](#table-of-contents)
-- [Setting Up the Build Environment](#setting-up-the-build-environment)
-  - [Quick Start: Windows](#quick-start-windows)
+- [Commercial Licensing and Private Deployment](#commercial-licensing-and-private-deployment)
+- [Requirements](#requirements)
+- [Build Environment](#build-environment)
 - [Build](#build)
-  - [Download the Source Code](#download-the-source-code)
-  - [Build with Visual Studio 2022](#build-with-visual-studio-2022)
-- [Run](#run)
-  - [Debugging](#debugging)
-  - [Command-Line Usage](#command-line-usage)
+- [Command-Line Usage](#command-line-usage)
+- [IPA Sharing Workflow Example](#ipa-sharing-workflow-example)
+- [Authorization Testing](#authorization-testing)
+- [Security and Privacy](#security-and-privacy)
+- [Main API](#main-api)
 
-# Setting Up the Build Environment
-
-First, follow the quick setup guide below:
-
-[Windows](#quick-start-windows)
-
-aid2 supports Windows 10 and later. Install the version of iTunes linked on this page. Versions installed from the Microsoft Store are not currently supported.
-
-The build environment requires Vcpkg, OpenSSL, and nlohmann-json.
-
-## Quick Start: Windows
-
-Prerequisites:
+## Requirements
 
 - Windows 10 or later
-- [Git](https://git-scm.com/downloads)
-- [Visual Studio 2022](https://visualstudio.microsoft.com/vs/) or later (**with the English language pack**)
+- Visual Studio 2022 with C++
+- A non-Microsoft-Store iTunes installation
+- Vcpkg
+- OpenSSL
+- nlohmann-json
+- zlib
 
-First, **clone Vcpkg with `git clone`** and run the `bootstrap.bat` script.
-You can install Vcpkg in any location. However, we generally recommend using Vcpkg as a submodule of a CMake project and integrating it globally with Visual Studio projects.
-We recommend an installation directory such as `C:\src\vcpkg` or `C:\dev\vcpkg`; other locations may cause path-related issues when building some libraries.
+Microsoft Store versions of iTunes are not currently supported.
 
-```cmd
-> git clone https://github.com/microsoft/vcpkg
-> .\vcpkg\bootstrap-vcpkg.bat
-> .\vcpkg\vcpkg install openssl:x64-windows-static nlohmann-json:x64-windows-static
-> .\vcpkg\vcpkg integrate install
-```
+## Build Environment
 
-Download links for standard iTunes installers:
-
-- [Download iTunes 12.13.9 for 64-bit Windows](https://secure-appldnld.apple.com/itunes12/042-62516-20231023-4B775F51-D1D0-4728-A168-77A5EFB3D51D/iTunes64Setup.exe)
-- [Download iTunes 12.13.9 for 32-bit Windows](https://secure-appldnld.apple.com/itunes12/042-62514-20231023-50B51FD0-68B9-4F27-989D-B226D7A42BEC/iTunesSetup.exe)
-- [Download iTunes 12.6.5.3 for 64-bit Windows (the last version that can download IPA files)](https://secure-appldnld.apple.com/itunes12/091-87819-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes64Setup.exe)
-- [Download iTunes 12.6.5.3 for 64-bit macOS (the last version that can download IPA files)](https://secure-appldnld.apple.com/itunes12/091-87821-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes12.6.5.dmg)
-
-# Build
-
-## Download the Source Code
+Clone and bootstrap Vcpkg:
 
 ```cmd
-> git clone --recursive https://github.com/aidserv/aid.git
+git clone https://github.com/microsoft/vcpkg
+.\vcpkg\bootstrap-vcpkg.bat
+.\vcpkg\vcpkg integrate install
 ```
 
-## Build with Visual Studio 2022
+The current Visual Studio solution uses both dynamic and static package configurations. Install the 64-bit dynamic packages used by the CLI and the static packages used by the release library:
 
-Open `aid2.sln` in Visual Studio 2022, select `x64` as the platform, and build the entire solution.
+> The Debug CLI uses dynamic Vcpkg packages. The Release native library uses static Vcpkg packages.
 
-# Run
+```cmd
+.\vcpkg\vcpkg install openssl:x64-windows nlohmann-json:x64-windows zlib:x64-windows
+.\vcpkg\vcpkg install openssl:x64-windows-static nlohmann-json:x64-windows-static zlib:x64-windows-static
+```
 
-## Debugging
+If you use another Vcpkg location or triplet, configure the Visual Studio vcpkg integration accordingly.
 
-Set the C++ project under the `examples` directory as the startup project to start debugging automatically. The current project is configured to install `h1.0.25.ipa`; change this to the filename of the package you want to install.
+### iTunes downloads
+
+- [iTunes 12.13.9 for 64-bit Windows](https://secure-appldnld.apple.com/itunes12/042-62516-20231023-4B775F51-D1D0-4728-A168-77A5EFB3D51D/iTunes64Setup.exe)
+- [iTunes 12.13.9 for 32-bit Windows](https://secure-appldnld.apple.com/itunes12/042-62514-20231023-50B51FD0-68B9-4F27-989D-B226D7A42BEC/iTunesSetup.exe)
+- [iTunes 12.6.5.3 for 64-bit Windows](https://secure-appldnld.apple.com/itunes12/091-87819-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes64Setup.exe)
+- [iTunes 12.6.5.3 for 64-bit macOS](https://secure-appldnld.apple.com/itunes12/091-87821-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes12.6.5.dmg)
+
+## Build
+
+```cmd
+git clone --recursive https://github.com/aidserv/aid.git
+```
+
+Open `aid2.sln` in Visual Studio 2022, select `x64`, then build `Debug` or `Release`.
+
+The output is written to:
+
+```text
+x64\Debug
+x64\Release
+```
+
+Both directories should contain `aid-cli.exe`, `aid2.dll`, and the required zlib runtime DLL (`zlibd1.dll` for Debug or `zlib1.dll` for Release).
 
 ## Command-Line Usage
 
-Go to the build output directory, either `x64\Debug` or `x64\Release`, to install apps. The following commands install Phone Transfer Assistant, ChatGPT, and Sync Assistant. Building a custom app marketplace requires substantial resources; if you need to install a specific app, please contact us using the email address or QQ number above.
+Run `aid-cli.exe` from the selected build output directory. Use `--help` with any command for its current options:
 
 ```cmd
-> cpp h1.0.25.ipa
-> cpp ChatGPT 1.2023.21 1.ipa
-> cpp tonbu11.1.0.ipa
+aid-cli --help
+aid-cli <command> --help
 ```
 
-The commands above report `Device name: iPhone` and `Authorization succeeded` when authorization succeeds, then show an installation-success dialog after the IPA is installed. The examples authorize the device for each installation. To authorize only once, separate the authorization and installation code. Two external DLL functions are currently provided.
+### Configuration
 
-After the installation is complete, open the three apps on the phone and check whether they prompt for an Apple ID and password. To retest authorization, restore the phone to factory settings. To do this, go to **Settings** > **General** > **Transfer or Reset iPhone** > **Erase All Content and Settings**.
+Default configuration:
 
-# Main Functions
+```text
+server = http://aid.aidserv.cn
+dsid   = 0
+```
+
+`dsid = 0` means that the server selects its configured default DSID.
+
+```cmd
+aid-cli config set
+aid-cli config set --server http://aid.aidserv.cn --dsid 123456789
+aid-cli config get
+aid-cli config get --server
+aid-cli config get --dsid
+```
+
+Calling `config set` without options saves the default server and DSID.
+
+### List devices
+
+```cmd
+aid-cli device
+aid-cli device --wait 5 --json
+```
+
+### Pair a device
+
+```cmd
+aid-cli pair <udid>
+aid-cli pair <udid> --wait 30 --json
+```
+
+### Authorize a device
+
+Without an explicit source, the configured DSID is used:
+
+```cmd
+aid-cli auth <udid>
+```
+
+Use `0` to select the server's default DSID:
+
+```cmd
+aid-cli auth <udid> --dsid 0
+```
+
+Use an explicit DSID:
+
+```cmd
+aid-cli auth <udid> --dsid 123456789
+```
+
+Read the current iTunes `X-Dsid` from `Cookies.binarycookies`:
+
+```cmd
+aid-cli auth <udid> --from-cookie
+```
+
+`--dsid` and `--from-cookie` are mutually exclusive. Cookie mode requires one unique valid `X-Dsid`; multiple different values are rejected.
+
+### Install an IPA
+
+```cmd
+aid-cli install <udid> app.ipa
+aid-cli install <udid> app.ipa --wait 30 --json
+```
+
+The device is paired first when necessary.
+
+### Push authorization data
+
+```cmd
+aid-cli push
+aid-cli push --server http://aid.aidserv.cn
+aid-cli push --json
+```
+
+Push mode:
+
+- Reads the complete `X-Dsid` from `Cookies.binarycookies`.
+- Extracts the SC Info userID from `SC Info.sidd`.
+- Continues only when the low 32 bits match.
+- Uploads every regular file under `SC Info`.
+- Uploads all `HardwareInfo` values.
+
+### Service mode
+
+Service mode continuously monitors USB devices and authorizes each newly connected device:
+
+```cmd
+aid-cli service
+aid-cli service --auto-pair
+aid-cli service --ipa app.ipa
+aid-cli service --ipa app.ipa --auto-pair --json
+```
+
+Without `--ipa`, authorization uses the configured DSID. With `--ipa`, aid-cli reads `iTunesMetadata.plist` from the IPA:
+
+```text
+DSPersonID
+    -> PurchaserID when DSPersonID is absent
+    -> configured DSID when the metadata cannot be read
+```
+
+The IPA is installed after each successful authorization. Press `Q` then Enter to stop the service.
+
+Common service JSON events include `started`, `processed`, and `stopped`. Started and processed events report the effective `dsid` and `dsidSource`.
+
+### IPA sharing workflow example
+
+`aid-cli push` shares the authorization information of the current computer. A user can download an IPA with the authorized Apple ID, share that IPA with another computer, and let the other computer use `aid-cli service` to authorize and install it.
+
+#### Sharing computer
+
+1. Open iTunes and sign in from `Account` > `Sign In`.
+2. Authorize this computer from `Account` > `Authorize This Computer`.
+
+![Authorize this computer in iTunes](docs/images/itunes-authorize-computer.png)
+
+3. Set the server and share the current authorization information:
+
+```cmd
+aid-cli config set --server http://aid.aidserv.cn
+aid-cli push --server http://aid.aidserv.cn --json
+```
+
+4. After `push` succeeds, download the target IPA from iTunes with the same Apple ID.
+5. Send the downloaded IPA to the receiving user.
+
+#### Receiving computer
+
+The receiving user only needs the shared IPA and access to the configured server. They do not need to run `push` or sign in to the source Apple ID locally.
+
+1. Place `aid-cli.exe` and its required DLLs in a directory, then run the commands from that directory or add it to `PATH`.
+2. Configure the same server:
+
+```cmd
+aid-cli config set --server http://aid.aidserv.cn
+```
+
+3. Connect the iOS device by USB and run:
+
+```cmd
+aid-cli service --ipa "path\to\Example.ipa" --auto-pair
+```
+
+Service mode automatically authorizes the connected device and installs the IPA. Press `Q` and Enter to stop.
+
+If `push` reports an account mismatch, verify that iTunes is signed in to the same Apple ID and that `Authorize This Computer` completed successfully.
+
+## Authorization Testing
+
+After installing an app, open it on the device and check whether it requests an Apple ID and password. To repeat a first-time authorization test, erase the device through **Settings** > **General** > **Transfer or Reset iPhone** > **Erase All Content and Settings**.
+
+## Security and Privacy
+
+- `push` transmits authorization-related SC Info files, DSID information, and host hardware identifiers. Use a trusted server.
+- Share only IPA files that you lawfully acquired and are authorized to distribute.
+- Do not publish SC Info, Cookies, push payloads, authorization logs, or hardware dumps.
+- Review JSON output before sharing it because it may contain DSID and hardware information.
+
+## Main API
+
+The public C API is declared in `aid2/aid2.h`.
 
 ```cpp
-/******************************************************
-* Perform pairing. On first-time pairing, the phone displays Trust and Don't Trust buttons.
-* Return values:
-*   LOCKDOWN_E_PAIRING_DIALOG_RESPONSE_PENDING = -19  A dialog is displayed; press "Trust" on the device.
-*   LOCKDOWN_E_USER_DENIED_PAIRING            = -18  The user pressed "Don't Trust".
-*   LOCKDOWN_E_PASSWORD_PROTECTED             = -17  Unlock the device with its passcode and open the iOS home screen.
-*   LOCKDOWN_E_MUX_ERROR                      =  -8  The USB cable is disconnected or has a poor connection.
-*                                              0      Pairing succeeded.
-***************************************************************/
 int DoPair(const char* udid);
 
-/*******************************************************
-* Authorize a device by UDID.
-* Parameter: udid
-* Return value: AuthorizeReturnStatus::AuthorizeSuccess on success.
-*******************************************************/
-AuthorizeReturnStatus AuthorizeDevice(const char* udid);
+AuthorizeReturnStatus AuthorizeDevice(
+    const char* udid,
+    long long dsid = 0);
 
-/*******************************************************
-* Install the IPA package at ipaPath on the device with the given UDID.
-* Parameters:
-*   udid    The device UDID.
-*   ipaPath The path to the IPA package.
-* Return value: true on success.
-*******************************************************/
-bool InstallApplication(const char* udid, const char* ipaPath);
+bool InstallApplication(
+    const char* udid,
+    const char* ipaPath);
+
+PushAuthorizeInfoStatus PushAuthorizeInfo(
+    PushAuthorizeInfoResult* result);
 ```
+
+Device discovery callbacks and listener lifecycle functions are also available in `aid2.h`.

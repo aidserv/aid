@@ -5,113 +5,292 @@
   <a href="./README_zh.md"><strong>简体中文（当前）</strong></a>
 </p>
 
-# aid2: 总览
-Authorize ios device 实现功能和爱思助手，鲨漏验机，3utools一样安装app，使用aid2 授权之后 ，安装的IPA文件不需要输入Apple账户和密码。
+# aid2：总览
 
-需要在linux,mac,安卓或者在树莓派等各类开发版上运行的商业应用请联系邮箱：2277695881@qq.com      qq:2277695881
-# 目录
+aid2 可以授权 iOS 设备并安装 IPA，功能类似爱思助手、鲨漏验机和 3uTools。设备通过 aid-cli auth 完成授权后，再使用 aid-cli install 安装 IPA 时不需要重新输入 Apple ID 密码。
 
-- [aid2: 总览](#aid2-总览)
-- [目录](#目录)
+项目主要包含：
+
+- `aid2.dll`：设备配对、授权、IPA 安装和远程授权支持。
+- `aid-cli.exe`：设备发现、配置、授权、IPA 安装、SC Info 上传和持续 USB 服务模式。
+
+## 商业授权与私有化部署
+
+在 Linux、macOS、安卓、ARM 嵌入式系统中进行商业集成、OEM 再分发，或私有化部署 `aidserv`，需要单独获得商业授权。
+
+商业授权可包含：
+
+- 跨平台客户端集成
+- OEM 与再分发授权
+- `aidserv` 私有化部署
+- 年度维护与兼容性更新
+
+社区使用仍遵循仓库许可证。商业使用必须遵守适用法律、Apple 条款，并确保客户有权使用相关账号、设备和 IPA 文件。
+
+联系方式：
+
+- 邮箱：2277695881@qq.com
+- QQ：2277695881
+
+## 目录
+
+- [商业授权与私有化部署](#商业授权与私有化部署)
+- [环境要求](#环境要求)
 - [配置编译环境](#配置编译环境)
-  - [快速开始: Windows](#快速开始-windows)
 - [编译](#编译)
-  - [下载源码](#下载源码)
-  - [使用Visual Studio 2022编译](#使用visual-studio-2022编译)
-- [运行](#运行)
-  - [调试](#调试)
-  - [命令行运行](#命令行运行)
-# 配置编译环境
+- [命令行用法](#命令行用法)
+- [IPA 分享流程示例](#ipa-分享流程示例)
+- [授权测试](#授权测试)
+- [安全与隐私](#安全与隐私)
+- [主要接口](#主要接口)
 
-首先，请阅读以下任一快速配置指南：
-[Windows](#快速开始-windows)，
+## 环境要求
 
+- Windows 10 或更新版本
+- Visual Studio 2022，包含 C++ 工具链
+- 非 Microsoft Store 版本的 iTunes
+- Vcpkg
+- OpenSSL
+- nlohmann-json
+- zlib
 
-windows 平台支持windows 10之后版本，itunes 请安装本页提供连接的itunes版本，目前暂不支持从Microsoft Store安装itunes 版本。
+目前不支持 Microsoft Store 版本的 iTunes。
 
-编译环境需要用到 Vcpkg，openssl，nlohmann-json
+## 配置编译环境
 
-
-## 快速开始: Windows
-
-前置条件:
-- Windows 10 或更新的版本
-- [Git][getting-started:git]
-- [Visual Studio][getting-started:visual-studio] 2022  或更新的版本（**包含英文语言包**）
-
-首先，**请使用 `git clone vcpkg`** 并执行 bootstrap.bat 脚本。
-您可以将 vcpkg 安装在任何地方，但是通常我们建议您使用 vcpkg 作为 CMake 项目的子模块，并将其全局安装到 Visual Studio 项目中。
-我们建议您使用例如 `C:\src\vcpkg` 或 `C:\dev\vcpkg` 的安装目录，否则您可能遇到某些库构建系统的路径问题。
+克隆并初始化 Vcpkg：
 
 ```cmd
-> git clone https://github.com/microsoft/vcpkg
-> .\vcpkg\bootstrap-vcpkg.bat
-> .\vcpkg\vcpkg install openssl:x64-windows-static nlohmann-json:x64-windows-static
-> .\vcpkg\vcpkg integrate install
+git clone https://github.com/microsoft/vcpkg
+.\vcpkg\bootstrap-vcpkg.bat
+.\vcpkg\vcpkg integrate install
 ```
 
-安装itunes版本，普通安装包下载连接
-* [下载 Windows 64位版 iTunes 12.13.9](https://secure-appldnld.apple.com/itunes12/042-62516-20231023-4B775F51-D1D0-4728-A168-77A5EFB3D51D/iTunes64Setup.exe)
-* [下载 Windows 32位版 iTunes 12.13.9](https://secure-appldnld.apple.com/itunes12/042-62514-20231023-50B51FD0-68B9-4F27-989D-B226D7A42BEC/iTunesSetup.exe)
-* [下载 Windows 64位版 iTunes 12.6.5.3（最后一个可下载ipa版本）](https://secure-appldnld.apple.com/itunes12/091-87819-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes64Setup.exe)
-* [下载 MacOS 64位版 iTunes 12.6.5.3（最后一个可下载ipa版本）](https://secure-appldnld.apple.com/itunes12/091-87821-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A/iTunes12.6.5.dmg)
+当前 Visual Studio 解决方案同时使用动态和静态 Vcpkg 配置。请安装 CLI 使用的 64 位动态包，以及 Release 库使用的静态包：
 
-
-# 编译
-
-## 下载源码
+> Debug 版 CLI 使用动态 Vcpkg 包，Release 版本机库使用静态 Vcpkg 包。
 
 ```cmd
-> git clone --recursive https://github.com/aidserv/aid.git
+.\vcpkg\vcpkg install openssl:x64-windows nlohmann-json:x64-windows zlib:x64-windows
+.\vcpkg\vcpkg install openssl:x64-windows-static nlohmann-json:x64-windows-static zlib:x64-windows-static
 ```
 
-## 使用Visual Studio 2022编译
-使用 Visual Studio 2022 打开 aid2.sln 文件，平台选择x64,然后编译整个解决方案
+如果使用其他 Vcpkg 安装位置或 triplet，请相应配置 Visual Studio 的 Vcpkg 集成。
 
-# 运行
-## 调试
-    examples目录下面cpp项目为启动项目，就可以进入自动调试状态。当前项目安装设置的为h1.0.25.ipa，请更改你自己想要安装包文件名。
+### iTunes 下载
 
-## 命令行运行
-   进入编译输出目录，x64\Debug或者x64\Release目录，安装app, 以下命令是安装换机助手，chatgpt，同步助手，由于自定app市场需要大量人力物力，如果需要安装指定的app,请联系上面邮箱或者QQ
+- [Windows 64 位版 iTunes 12.13.9](https://secure-appldnld.apple.com/itunes12/042-62516-20231023-4B775F51-D1D0-4728-A168-77A5EFB3D51D/iTunes64Setup.exe)
+- [Windows 32 位版 iTunes 12.13.9](https://secure-appldnld.apple.com/itunes12/042-62514-20231023-50B51FD0-68B9-4F27-989D-B226D7A42BEC/iTunesSetup.exe)
+- [Windows 64 位版 iTunes 12.6.5.3](https://secure-appldnld.apple.com/itunes12/091-87819-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes64Setup.exe)
+- [macOS 64 位版 iTunes 12.6.5.3](https://secure-appldnld.apple.com/itunes12/091-87821-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes12.6.5.dmg)
+
+## 编译
+
 ```cmd
-> cpp h1.0.25.ipa
-> cpp ChatGPT 1.2023.21 1.ipa
-> cpp tonbu11.1.0.ipa
+git clone --recursive https://github.com/aidserv/aid.git
 ```
 
-运行以上命令输出：设备名:iPhone 授权成功 就自动授权成功，最后ipa安装成功会弹出安装成功界面，以上例子是每次安装app自动授权，如果需要一次性授权，请把授权和安装代码分开，目前提供两个外部dll函数
+使用 Visual Studio 2022 打开 `aid2.sln`，平台选择 `x64`，然后编译 `Debug` 或 `Release`。
 
-以上命令安装好，直接在手机屏幕上找到三个app 打开，检测是否需要输入apple id和密码，手机授权之后，需要在次测试，只能把把手机还原到初厂设置，具体操作是【设置】，【通用】，【传输或还原iPhone】，【抹掉所有内容和设置】。
+输出目录：
 
-# 主要函数
+```text
+x64\Debug
+x64\Release
 ```
-/******************************************************
-* 执行配对信息，首次配对手机上会出现信任和不信任按钮
-返回值：LOCKDOWN_E_PAIRING_DIALOG_RESPONSE_PENDING         = -19           弹出对话框,请在设备端按下“信任”按钮
-		LOCKDOWN_E_USER_DENIED_PAIRING                     = -18			使用者按下了“不信任”按钮。
-		LOCKDOWN_E_PASSWORD_PROTECTED                      = -17			请打开密码锁定，进入ios主界面
-		LOCKDOWN_E_MUX_ERROR                               =  -8			USB数据线断开或者接触不良
-															   0			配对成功
-***************************************************************/
+
+输出目录中应包含 `aid-cli.exe`、`aid2.dll`，以及对应的 zlib 运行库：Debug 为 `zlibd1.dll`，Release 为 `zlib1.dll`。
+
+## 命令行用法
+
+从对应的编译输出目录运行 `aid-cli.exe`。所有命令都支持帮助参数：
+
+```cmd
+aid-cli --help
+aid-cli <command> --help
+```
+
+### 配置
+
+默认配置：
+
+```text
+server = http://aid.aidserv.cn
+dsid   = 0
+```
+
+`dsid = 0` 表示使用服务器配置的默认 DSID。
+
+```cmd
+aid-cli config set
+aid-cli config set --server http://aid.aidserv.cn --dsid 123456789
+aid-cli config get
+aid-cli config get --server
+aid-cli config get --dsid
+```
+
+`config set` 不带参数时保存默认 server 和 DSID。
+
+### 查看设备
+
+```cmd
+aid-cli device
+aid-cli device --wait 5 --json
+```
+
+### 配对设备
+
+```cmd
+aid-cli pair <udid>
+aid-cli pair <udid> --wait 30 --json
+```
+
+### 授权设备
+
+不指定 DSID 来源时，使用 config 中的 DSID：
+
+```cmd
+aid-cli auth <udid>
+```
+
+使用 `0` 选择服务器默认 DSID：
+
+```cmd
+aid-cli auth <udid> --dsid 0
+```
+
+使用明确的 DSID：
+
+```cmd
+aid-cli auth <udid> --dsid 123456789
+```
+
+从 iTunes 的 `Cookies.binarycookies` 读取当前 `X-Dsid`：
+
+```cmd
+aid-cli auth <udid> --from-cookie
+```
+
+`--dsid` 和 `--from-cookie` 不能同时使用。Cookie 模式要求存在一个唯一有效的 `X-Dsid`，存在多个不同值时不会自动选择。
+
+### 安装 IPA
+
+```cmd
+aid-cli install <udid> app.ipa
+aid-cli install <udid> app.ipa --wait 30 --json
+```
+
+必要时会先执行设备配对。
+
+### 推送授权信息
+
+```cmd
+aid-cli push
+aid-cli push --server http://aid.aidserv.cn
+aid-cli push --json
+```
+
+推送流程：
+
+- 从 `Cookies.binarycookies` 读取完整 `X-Dsid`。
+- 从 `SC Info.sidd` 提取 SC Info userID。
+- 只有两者低 32 位一致时才继续。
+- 上传 `SC Info` 目录下的全部普通文件。
+- 上传全部 `HardwareInfo` 信息。
+
+### 服务模式
+
+服务模式会持续监听 USB 设备，并在新设备连接时执行授权：
+
+```cmd
+aid-cli service
+aid-cli service --auto-pair
+aid-cli service --ipa app.ipa
+aid-cli service --ipa app.ipa --auto-pair --json
+```
+
+未指定 `--ipa` 时，使用 config 中的 DSID。指定 `--ipa` 时，aid-cli 会从 IPA 的 `iTunesMetadata.plist` 读取 DSID：
+
+```text
+DSPersonID
+    -> DSPersonID 不存在时使用 PurchaserID
+    -> 元数据无法读取时使用 config DSID
+```
+
+授权成功后安装同一个 IPA。按 `Q` 后回车可停止服务。
+
+服务模式的 JSON 事件包括 `started`、`processed` 和 `stopped`；启动和处理事件会包含实际使用的 `dsid` 与 `dsidSource`。
+
+### IPA 分享流程示例
+
+`aid-cli push` 用于共享当前电脑已有的 iTunes 授权信息。分享者使用授权后的 Apple ID 下载 IPA，将 IPA 分享给其他用户，其他用户执行 `aid-cli service` 完成设备授权和安装。
+
+#### 分享者电脑
+
+1. 打开 iTunes，通过【账户】>【登录】登录 Apple ID。
+2. 通过【账户】>【对这台电脑授权】完成电脑授权。
+
+![iTunes 对这台电脑授权](docs/images/itunes-authorize-computer.png)
+
+3. 配置服务器并共享当前授权信息：
+
+```cmd
+aid-cli config set --server http://aid.aidserv.cn
+aid-cli push --server http://aid.aidserv.cn --json
+```
+
+4. `push` 成功后，在 iTunes 中使用同一个 Apple ID 下载目标 IPA。
+5. 将下载的 IPA 发送给接收用户。
+
+#### 接收者电脑
+
+接收者只需要共享的 IPA 和可访问的配置服务器，不需要执行 `push`，也不需要在本机登录分享者的 Apple ID。
+
+1. 将 `aid-cli.exe` 和所需 DLL 放在一个目录，在该目录执行命令，或将该目录加入 `PATH`。
+2. 配置相同的服务器：
+
+```cmd
+aid-cli config set --server http://aid.aidserv.cn
+```
+
+3. 通过 USB 连接 iOS 设备，然后执行：
+
+```cmd
+aid-cli service --ipa "path\to\Example.ipa" --auto-pair
+```
+
+服务模式会自动授权连接的设备并安装 IPA。按 `Q` 后回车可停止。
+
+如果 `push` 提示账号不一致，请确认 iTunes 登录的是同一个 Apple ID，并且【对这台电脑授权】已成功完成。
+
+## 授权测试
+
+安装完成后，打开对应 App，检查是否要求输入 Apple ID 和密码。如果需要重新进行首次授权测试，请通过【设置】>【通用】>【传输或还原 iPhone】>【抹掉所有内容和设置】还原设备。
+
+## 安全与隐私
+
+- `push` 会上传 SC Info 授权相关文件、DSID 信息和主机硬件标识，请只使用可信服务器。
+- 只分享合法取得且有权分享的 IPA。
+- 不要公开 SC Info、Cookies、push 请求内容、授权日志或硬件信息转储。
+- 分享 JSON 输出前请检查内容，其中可能包含 DSID 和硬件信息。
+
+## 主要接口
+
+公开 C 接口定义在 `aid2/aid2.h`。
+
+```cpp
 int DoPair(const char* udid);
 
-/*******************************************************
-根据udid授权
-参数：udid
-返回值：成功为AuthorizeReturnStatus::AuthorizeSuccess
-*******************************************************/
-AuthorizeReturnStatus AuthorizeDevice(const char * udid);
+AuthorizeReturnStatus AuthorizeDevice(
+    const char* udid,
+    long long dsid = 0);
 
-/*******************************************************
-根据udid安装path 的ipa 包
-参数：udid
-      ipaPath ipa包的路径
-返回值：成功为true
-*******************************************************/
-bool InstallApplication(const char* udid,const char* ipaPath);
+bool InstallApplication(
+    const char* udid,
+    const char* ipaPath);
 
+PushAuthorizeInfoStatus PushAuthorizeInfo(
+    PushAuthorizeInfoResult* result);
 ```
 
-
-
+设备连接回调、监听线程启动和停止等其他接口也定义在 `aid2.h` 中。
