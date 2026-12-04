@@ -88,8 +88,8 @@ If you use another Vcpkg location or triplet, configure the Visual Studio vcpkg 
 
 ### iTunes downloads
 
-- [iTunes 12.13.9 for 64-bit Windows](https://secure-appldnld.apple.com/itunes12/042-62516-20231023-4B775F51-D1D0-4728-A168-77A5EFB3D51D/iTunes64Setup.exe)
-- [iTunes 12.13.9 for 32-bit Windows](https://secure-appldnld.apple.com/itunes12/042-62514-20231023-50B51FD0-68B9-4F27-989D-B226D7A42BEC/iTunesSetup.exe)
+- [iTunes for 64-bit Windows (latest non-Microsoft Store version)](https://www.apple.com/itunes/download/win64)
+- [iTunes for 32-bit Windows (latest non-Microsoft Store version)](https://www.apple.com/itunes/download/win32)
 - [iTunes 12.6.5.3 for 64-bit Windows](https://secure-appldnld.apple.com/itunes12/091-87819-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes64Setup.exe)
 - [iTunes 12.6.5.3 for 64-bit macOS](https://secure-appldnld.apple.com/itunes12/091-87821-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes12.6.5.dmg)
 
