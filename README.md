@@ -90,10 +90,11 @@ If you use another Vcpkg location or triplet, configure the Visual Studio vcpkg 
 
 - [iTunes for 64-bit Windows (latest non-Microsoft Store version)](https://www.apple.com/itunes/download/win64)
 - [iTunes for 32-bit Windows (latest non-Microsoft Store version)](https://www.apple.com/itunes/download/win32)
-- [iTunes 12.6.5.3 for 64-bit Windows](https://secure-appldnld.apple.com/itunes12/091-87819-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes64Setup.exe)
-- [iTunes 12.6.5.3 for 64-bit macOS](https://secure-appldnld.apple.com/itunes12/091-87821-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes12.6.5.dmg)
+- [iTunes 12.6.5.3 with App Store for 64-bit Windows](https://secure-appldnld.apple.com/itunes12/091-33626-20170922-F51D3530-A003-11E7-8324-03D19A97A551/iTunes64Setup.exe)
+- [iTunes 12.6.5.3 with App Store for 32-bit Windows](https://secure-appldnld.apple.com/itunes12/091-33627-20170922-EF8CB708-9FEF-11E7-8504-92CF9A97A551/iTunesSetup.exe)
+- [iTunes 12.6.5.3 with App Store for 64-bit macOS](https://secure-appldnld.apple.com/itunes12/091-33628-20170922-EF8F0FE4-9FEF-11E7-B113-91CF9A97A551/iTunes12.6.3.dmg)
 
-> Note: iTunes 12.6.5.3 is the last version that supports downloading IPA files. Use this version if you need to download IPAs from iTunes.
+> Note: iTunes 12.6.5.3 with App Store is the last version that supports downloading IPA files. Use this version if you need to download IPAs from iTunes.
 
 ## Build
 

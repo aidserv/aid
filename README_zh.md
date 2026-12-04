@@ -90,10 +90,11 @@ git clone https://github.com/microsoft/vcpkg
 
 - [Windows 64 位版 iTunes（最新非 Microsoft Store 版）](https://www.apple.com/itunes/download/win64)
 - [Windows 32 位版 iTunes（最新非 Microsoft Store 版）](https://www.apple.com/itunes/download/win32)
-- [Windows 64 位版 iTunes 12.6.5.3](https://secure-appldnld.apple.com/itunes12/091-87819-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes64Setup.exe)
-- [macOS 64 位版 iTunes 12.6.5.3](https://secure-appldnld.apple.com/itunes12/091-87821-20180912-69177170-B085-11E8-B6AB-C1D03409AD2A6/iTunes12.6.5.dmg)
+- [Windows 64 位版 iTunes 12.6.5.3（带 App Store）](https://secure-appldnld.apple.com/itunes12/091-33626-20170922-F51D3530-A003-11E7-8324-03D19A97A551/iTunes64Setup.exe)
+- [Windows 32 位版 iTunes 12.6.5.3（带 App Store）](https://secure-appldnld.apple.com/itunes12/091-33627-20170922-EF8CB708-9FEF-11E7-8504-92CF9A97A551/iTunesSetup.exe)
+- [macOS 64 位版 iTunes 12.6.5.3（带 App Store）](https://secure-appldnld.apple.com/itunes12/091-33628-20170922-EF8F0FE4-9FEF-11E7-B113-91CF9A97A551/iTunes12.6.3.dmg)
 
-> 提示：iTunes 12.6.5.3 是最后一个支持下载 IPA 的版本。如需从 iTunes 下载 IPA，请使用此版本。
+> 提示：带 App Store 的 iTunes 12.6.5.3 是最后一个支持下载 IPA 的版本。如需从 iTunes 下载 IPA，请使用此版本。
 
 ## 编译
 
