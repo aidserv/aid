@@ -135,7 +135,7 @@ dsid   = 0
 
 ```cmd
 aid-cli config set
-aid-cli config set --server http://aid.aidserv.cn --dsid <dsid>
+aid-cli config set --dsid <dsid>
 aid-cli config get
 aid-cli config get --server
 aid-cli config get --dsid
@@ -247,11 +247,10 @@ DSPersonID
 
 ![iTunes 对这台电脑授权](docs/images/itunes-authorize-computer.png)
 
-3. 配置服务器并共享当前授权信息：
+3. 共享当前授权信息：
 
 ```cmd
-aid-cli config set --server http://aid.aidserv.cn
-aid-cli push --server http://aid.aidserv.cn --json
+aid-cli push --json
 ```
 
 如果 `push` 提示账号不一致，请确认 iTunes 登录的是同一个 Apple ID，并且【对这台电脑授权】已成功完成。
@@ -261,16 +260,10 @@ aid-cli push --server http://aid.aidserv.cn --json
 
 #### 接收者电脑
 
-接收者只需要共享的 IPA 和可访问的配置服务器，不需要执行 `push`，也不需要在本机登录分享者的 Apple ID。
+接收者只需要共享的 IPA，不需要执行 `push`，也不需要在本机登录分享者的 Apple ID。
 
 1. 将 `aid-cli.exe` 和所需 DLL 放在一个目录，在该目录执行命令，或将该目录加入 `PATH`。
-2. 配置相同的服务器：
-
-```cmd
-aid-cli config set --server http://aid.aidserv.cn
-```
-
-3. 通过 USB 连接 iOS 设备，然后执行：
+2. 通过 USB 连接 iOS 设备，然后执行：
 
 ```cmd
 aid-cli service --ipa "path\to\Example.ipa" --auto-pair

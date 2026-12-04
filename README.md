@@ -135,7 +135,7 @@ dsid   = 0
 
 ```cmd
 aid-cli config set
-aid-cli config set --server http://aid.aidserv.cn --dsid <dsid>
+aid-cli config set --dsid <dsid>
 aid-cli config get
 aid-cli config get --server
 aid-cli config get --dsid
@@ -247,11 +247,10 @@ Common service JSON events include `started`, `processed`, and `stopped`. Starte
 
 ![Authorize this computer in iTunes](docs/images/itunes-authorize-computer.png)
 
-3. Set the server and share the current authorization information:
+3. Share the current authorization information:
 
 ```cmd
-aid-cli config set --server http://aid.aidserv.cn
-aid-cli push --server http://aid.aidserv.cn --json
+aid-cli push --json
 ```
 
 If `push` reports an account mismatch, verify that iTunes is signed in to the same Apple ID and that `Authorize This Computer` completed successfully.
@@ -261,16 +260,10 @@ If `push` reports an account mismatch, verify that iTunes is signed in to the sa
 
 #### Receiving computer
 
-The receiving user only needs the shared IPA and access to the configured server. They do not need to run `push` or sign in to the source Apple ID locally.
+The receiving user only needs the shared IPA. They do not need to run `push` or sign in to the source Apple ID locally.
 
 1. Place `aid-cli.exe` and its required DLLs in a directory, then run the commands from that directory or add it to `PATH`.
-2. Configure the same server:
-
-```cmd
-aid-cli config set --server http://aid.aidserv.cn
-```
-
-3. Connect the iOS device by USB and run:
+2. Connect the iOS device by USB and run:
 
 ```cmd
 aid-cli service --ipa "path\to\Example.ipa" --auto-pair
