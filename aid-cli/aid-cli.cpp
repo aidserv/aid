@@ -10,6 +10,8 @@
 #include <sys/types.h>
 #endif
 #include <fstream>
+#include <algorithm>
+#include <iomanip>
 #include <chrono>
 #include <thread>
 #include <vector>
@@ -36,6 +38,49 @@ static std::mutex g_service_mutex;
 static std::condition_variable g_service_changed;
 static std::queue<std::string> g_service_queue;
 static bool g_service_accept_events = false;
+static std::mutex g_install_output_mutex;
+static bool g_install_progress_active = false;
+static bool g_install_progress_json = false;
+static bool g_install_progress_visible = false;
+static int g_install_last_percent = -1;
+static std::string g_install_last_status;
+
+static void OnInstallStatus(const char* status, const int percent) {
+    std::lock_guard<std::mutex> lk(g_install_output_mutex);
+    if (!g_install_progress_active || g_install_progress_json) return;
+
+    const int shownPercent = (std::max)(0, (std::min)(100, percent));
+    const std::string message = status ? status : "";
+    if (shownPercent >= 100) return;
+    if (shownPercent == g_install_last_percent && message == g_install_last_status) return;
+
+    g_install_last_percent = shownPercent;
+    g_install_last_status = message;
+    std::cout << "\rInstall " << std::setw(3) << shownPercent << "% " << message << std::flush;
+    g_install_progress_visible = true;
+}
+
+static void BeginInstallProgress(const std::string& udid, const bool jsonOutput) {
+    std::lock_guard<std::mutex> lk(g_install_output_mutex);
+    g_install_progress_active = true;
+    g_install_progress_json = jsonOutput;
+    g_install_progress_visible = false;
+    g_install_last_percent = -1;
+    g_install_last_status.clear();
+    if (!jsonOutput) {
+        std::cout << "Installing on " << udid << "...\n";
+    }
+}
+
+static void EndInstallProgress() {
+    std::lock_guard<std::mutex> lk(g_install_output_mutex);
+    if (g_install_progress_visible) std::cout << "\n";
+    g_install_progress_active = false;
+    g_install_progress_json = false;
+    g_install_progress_visible = false;
+    g_install_last_percent = -1;
+    g_install_last_status.clear();
+}
 
 // Callbacks invoked by aid2 DLL
 extern "C" void __cdecl OnDeviceConnect(const char* udid, const char* DeviceName, const char* ProductType, const char* DeviceEnclosureColor, const char* MarketingName) {
@@ -301,6 +346,7 @@ static bool print_command_help(const std::string &cmd) {
     if (cmd == "install") {
         std::cout << "Usage: aid-cli install <udid> <path> [--wait <seconds>] [--json]\n";
         std::cout << "Pair if necessary and install the specified IPA on the device.\n";
+        std::cout << "Text mode displays transfer/install progress and prompts to open the app after success.\n";
         std::cout << "  --wait N  Wait up to N seconds for the device (default: 5)\n";
         std::cout << "  --json    Output a JSON result\n";
         return true;
@@ -314,8 +360,8 @@ static bool print_command_help(const std::string &cmd) {
         std::cout << "  With --ipa, DSPersonID or PurchaserID is read from iTunesMetadata.plist.\n";
         std::cout << "  If the IPA metadata or DSID cannot be read, the configured DSID is used.\n\n";
         std::cout << "Options:\n";
-        std::cout << "  --ipa <path>   Use this IPA for authorization metadata and install it after\n";
-        std::cout << "                 each successful authorization.\n";
+        std::cout << "  --ipa <path>   Use this IPA for authorization metadata, show install progress,\n";
+        std::cout << "                 and install it after each successful authorization.\n";
         std::cout << "  --auto-pair    Run an explicit pairing attempt before authorization.\n";
         std::cout << "  --json         Emit JSON events for started, processed and stopped states.\n";
         std::cout << "  --help, -h     Show this help text.\n\n";
@@ -353,6 +399,7 @@ int main(int argc, char** argv)
     // register callbacks so we maintain live device list when StartListen is active
     RegisterConnectCallback(OnDeviceConnect);
     RegisterDisconnectCallback(OnDeviceDisconnect);
+    RegisterInstallCallback(OnInstallStatus);
     //配置管理，保存服务器地址和dsid等信息到本地文件，供后续命令使用。配置文件保存在用户目录下的.aid目录中，格式为JSON。
     if (cmd == "config") {
         if (argc >= 3 && std::string(argv[2]) == "set") {
@@ -750,12 +797,20 @@ int main(int argc, char** argv)
             else std::cerr << "Device not found: " << udid << "\n";
             return 1;
         }
+        BeginInstallProgress(udid, output_json);
         bool ok = InstallApplication(udid.c_str(), path.c_str());
+        EndInstallProgress();
         if (output_json) {
             json j{{"udid", udid}, {"ipa", path}, {"ok", ok}};
+            if (ok) j["message"] = "installation completed; open the installed app on your phone";
             print_json(j);
         } else {
-            std::cout << "install: udid=" << udid << " ipa=" << path << " -> " << (ok?"success":"failure") << std::endl;
+            if (ok) {
+                std::cout << "Installation completed on " << udid << ".\n";
+                std::cout << "Open the installed app on your phone." << std::endl;
+            } else {
+                std::cerr << "Installation failed on " << udid << "." << std::endl;
+            }
         }
         return ok?0:1;
     }
@@ -833,10 +888,18 @@ int main(int argc, char** argv)
 
                 bool install_ok = false;
                 if (ok && has_ipa) {
+                    BeginInstallProgress(udid, output_json);
                     install_ok = InstallApplication(udid.c_str(), ipa.c_str());
+                    EndInstallProgress();
                     ok = install_ok;
-                    if (!output_json)
-                        std::cout << "udid: " << udid << " -> install " << (install_ok ? "succeeded" : "failed") << std::endl;
+                    if (!output_json) {
+                        if (install_ok) {
+                            std::cout << "Installation completed on " << udid << ".\n";
+                            std::cout << "Open the installed app on your phone." << std::endl;
+                        } else {
+                            std::cerr << "Installation failed on " << udid << "." << std::endl;
+                        }
+                    }
                 }
                 if (output_json) {
                     json event{{"event", "processed"}, {"udid", udid}, {"ok", ok},
@@ -851,7 +914,12 @@ int main(int argc, char** argv)
                             {"message", ipa_metadata_error_message}
                         };
                     }
-                    if (has_ipa) event["installed"] = install_ok;
+                    if (has_ipa) {
+                        event["installed"] = install_ok;
+                        if (install_ok) {
+                            event["message"] = "installation completed; open the installed app on your phone";
+                        }
+                    }
                     print_json(event);
                 }
                 {

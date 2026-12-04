@@ -194,6 +194,8 @@ aid-cli install <udid> app.ipa --wait 30 --json
 
 必要时会先执行设备配对。
 
+普通文本模式会显示安装进度，成功后提示到手机上打开已安装的 App；JSON 模式会在结果中包含完成提示。
+
 ### 推送授权信息
 
 ```cmd
@@ -232,7 +234,7 @@ DSPersonID
     -> 元数据无法读取时使用 config DSID
 ```
 
-授权成功后安装同一个 IPA。按 `Q` 后回车可停止服务。
+授权成功后会安装同一个 IPA。普通文本模式显示安装进度并提示到手机上打开 App，JSON 模式会在 processed 事件中包含完成提示。按 `Q` 后回车可停止服务。
 
 服务模式的 JSON 事件包括 `started`、`processed` 和 `stopped`；启动和处理事件会包含实际使用的 `dsid` 与 `dsidSource`。
 

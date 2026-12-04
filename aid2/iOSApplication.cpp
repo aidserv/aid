@@ -11,10 +11,11 @@ namespace aid2 {
 		string strStatus;
 		strStatus.resize(len);
 		CFStringGetCString(status, (char*)strStatus.c_str(), len + 1, kCFStringEncodingUTF8);
-		if (percent != 100) {
-			if (InstallCallback) {
-				InstallCallback(strStatus.c_str(), percent);
-			}
+		if (InstallCallback) {
+			int mappedPercent = percent <= 5 ? percent : percent / 2;
+			if (mappedPercent < 0) mappedPercent = 0;
+			if (mappedPercent > 50) mappedPercent = 50;
+			InstallCallback(strStatus.c_str(), mappedPercent);
 		}
 	}
 

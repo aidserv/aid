@@ -194,6 +194,8 @@ aid-cli install <udid> app.ipa --wait 30 --json
 
 The device is paired first when necessary.
 
+In normal text mode, installation progress is displayed and a success message asks you to open the installed app on the phone. JSON mode reports the completion message in the result.
+
 ### Push authorization data
 
 ```cmd
@@ -232,7 +234,7 @@ DSPersonID
     -> configured DSID when the metadata cannot be read
 ```
 
-The IPA is installed after each successful authorization. Press `Q` then Enter to stop the service.
+The IPA is installed after each successful authorization. Text mode displays installation progress and prompts you to open the app; JSON mode includes the completion message in the processed event. Press `Q` then Enter to stop the service.
 
 Common service JSON events include `started`, `processed`, and `stopped`. Started and processed events report the effective `dsid` and `dsidSource`.
 
