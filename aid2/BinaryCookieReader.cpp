@@ -3,11 +3,13 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <charconv>
 #include <fstream>
 #include <set>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 namespace aid2::local {
@@ -183,6 +185,7 @@ bool ParseCookieDsids(
         return false;
     }
     std::size_t pageStart = static_cast<std::size_t>(tableEnd64);
+    std::string invalidValueMessage;
 
     for (std::uint32_t pageIndex = 0; pageIndex < pageCount; ++pageIndex) {
         const std::uint32_t pageSize = ReadU32BE(data, 8ULL + pageIndex * 4ULL);
@@ -245,6 +248,19 @@ bool ParseCookieDsids(
                    std::isspace(static_cast<unsigned char>(cookieValue.back()))) {
                 cookieValue.pop_back();
             }
+            if (cookieValue.size() >= 2 &&
+                ((cookieValue.front() == '"' && cookieValue.back() == '"') ||
+                 (cookieValue.front() == '\'' && cookieValue.back() == '\''))) {
+                cookieValue = cookieValue.substr(1, cookieValue.size() - 2);
+            }
+            if (!cookieValue.empty() && cookieValue.front() == '+') {
+                cookieValue.erase(cookieValue.begin());
+            }
+            if (cookieValue.empty()) {
+                invalidValueMessage =
+                    "X-Dsid value is empty in " + path.generic_u8string();
+                continue;
+            }
 
             std::uint64_t dsid = 0;
             const auto parsed = std::from_chars(
@@ -252,12 +268,25 @@ bool ParseCookieDsids(
                 cookieValue.data() + cookieValue.size(),
                 dsid,
                 10);
+            if (parsed.ec == std::errc::result_out_of_range) {
+                invalidValueMessage =
+                    "X-Dsid exceeds the unsigned 64-bit range in " +
+                    path.generic_u8string();
+                continue;
+            }
             if (parsed.ec != std::errc() ||
-                parsed.ptr != cookieValue.data() + cookieValue.size() ||
-                dsid == 0) {
-                errorMessage = "X-Dsid is not a positive 64-bit integer in " +
-                               path.generic_u8string();
-                return false;
+                parsed.ptr != cookieValue.data() + cookieValue.size()) {
+                invalidValueMessage =
+                    "X-Dsid is not a decimal integer (length=" +
+                    std::to_string(cookieValue.size()) + ") in " +
+                    path.generic_u8string();
+                continue;
+            }
+            if (dsid == 0) {
+                invalidValueMessage =
+                    "X-Dsid is zero in " + path.generic_u8string() +
+                    "; complete iTunes sign-in and Authorize This Computer";
+                continue;
             }
             values.push_back(dsid);
         }
@@ -268,7 +297,9 @@ bool ParseCookieDsids(
     std::sort(values.begin(), values.end());
     values.erase(std::unique(values.begin(), values.end()), values.end());
     if (values.empty()) {
-        errorMessage = "X-Dsid cookie not found in " + path.generic_u8string();
+        errorMessage = invalidValueMessage.empty()
+            ? "X-Dsid cookie not found in " + path.generic_u8string()
+            : invalidValueMessage;
         return false;
     }
     return true;
@@ -285,22 +316,30 @@ CookieDsidResult ResolveXDsidFromCookies() {
         return result;
     }
 
-    bool foundCookieFile = false;
     std::vector<CookieDsid> parsedCookies;
     std::string lastError;
-    for (const auto& cookieFile : cookieFiles) {
-        std::error_code ec;
-        if (!std::filesystem::is_regular_file(cookieFile, ec) || ec) continue;
-        foundCookieFile = true;
+    bool foundCookieFile = false;
+    for (int attempt = 0; attempt < 3 && parsedCookies.empty(); ++attempt) {
+        parsedCookies.clear();
+        lastError.clear();
+        foundCookieFile = false;
+        for (const auto& cookieFile : cookieFiles) {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(cookieFile, ec) || ec) continue;
+            foundCookieFile = true;
 
-        std::vector<std::uint64_t> values;
-        std::string error;
-        if (ParseCookieDsids(cookieFile, values, error)) {
-            for (const auto value : values) {
-                parsedCookies.push_back({value, cookieFile});
+            std::vector<std::uint64_t> values;
+            std::string error;
+            if (ParseCookieDsids(cookieFile, values, error)) {
+                for (const auto value : values) {
+                    parsedCookies.push_back({value, cookieFile});
+                }
+            } else {
+                lastError = error;
             }
-        } else {
-            lastError = error;
+        }
+        if (parsedCookies.empty() && attempt < 2) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
     }
 
