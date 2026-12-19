@@ -14,18 +14,18 @@ The project includes:
 - `aid2.dll`: device pairing, authorization, IPA installation, and remote authorization support.
 - `aid-cli.exe`: command-line access to device discovery, configuration, authorization, IPA installation, SC Info upload, and continuous USB service mode.
 
-## Commercial Licensing and Private Deployment
+## aidserv Private Deployment
 
 The source code in this repository is licensed under the Apache License 2.0.
 
-Separate commercial agreements are available for professional services and supported deliverables that are not provided by the community build:
+Additional professional services and supported deliverables that are not provided by the community build can be arranged separately:
 
-- Cross-platform ports and commercial integration
+- Cross-platform ports and integration
 - OEM integration and customization
 - Supported private deployment of `aidserv`
 - Annual maintenance and compatibility updates
 
-These agreements cover services, supported builds, deployment, and commercial support. They do not restrict rights granted by the Apache License 2.0.
+These arrangements cover services, supported builds, deployment, and technical support. They do not restrict rights granted by the Apache License 2.0.
 
 All use must comply with applicable law, Apple terms, and the user's authorization to use the relevant accounts, devices, and IPA files.
 
@@ -36,7 +36,7 @@ Contact:
 
 ## Contents
 
-- [Commercial Licensing and Private Deployment](#commercial-licensing-and-private-deployment)
+- [aidserv Private Deployment](#aidserv-private-deployment)
 - [Requirements](#requirements)
 - [Build Environment](#build-environment)
 - [Build](#build)
@@ -61,7 +61,7 @@ Contact:
 - nlohmann-json.
 - zlib.
 
-The public source-build instructions target Windows. Linux, macOS, Android, and ARM builds are provided through commercial porting or custom delivery.
+The public source-build instructions target Windows. Linux, macOS, Android, and ARM builds are provided through cross-platform porting or custom delivery.
 
 Microsoft Store versions of iTunes are not currently supported.
 
