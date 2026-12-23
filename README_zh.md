@@ -56,7 +56,7 @@ aid 可以授权 iOS 设备并安装 IPA，功能类似爱思助手、鲨漏验�
 
 Microsoft Store 版不使用 Apple Mobile Device Service，也不要求 `iTunes.exe` 保持运行；其后台运行组件会自动启动，`aid-cli` 会直接使用该组件。
 
-Windows 不允许未打包的桌面进程直接从 WindowsApps 加载 DLL，因此 `aid-cli` 会把所需的 Store DLL 一次性镜像到 `%LOCALAPPDATA%\aidserv\aid\runtime` 下按包版本区分的缓存目录。
+Windows 不允许未打包的桌面进程直接从 WindowsApps 加载 DLL，因此 `aid-cli` 会把所需的 Store DLL 一次性镜像到 `%LOCALAPPDATA%\aid\runtime` 下按包版本区分的缓存目录。
 
 ### 源码编译环境
 

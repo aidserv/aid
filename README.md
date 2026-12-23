@@ -56,7 +56,7 @@ Contact:
 
 Microsoft Store installations do not use Apple Mobile Device Service or require `iTunes.exe` to stay open. Their background runtime starts automatically and `aid-cli` uses it directly.
 
-Because Windows does not permit an unpackaged desktop process to load DLLs directly from WindowsApps, the required Store DLLs are mirrored once to a version-specific cache under `%LOCALAPPDATA%\aidserv\aid\runtime`.
+Because Windows does not permit an unpackaged desktop process to load DLLs directly from WindowsApps, the required Store DLLs are mirrored once to a version-specific cache under `%LOCALAPPDATA%\aid\runtime`.
 
 ### Build from source
 

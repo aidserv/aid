@@ -711,7 +711,7 @@ bool GetStoreRuntimeCacheRoot(
     }
 
     cacheRoot = std::filesystem::path(localAppData.data()) /
-        L"aidserv" / L"aid" / L"runtime" / packageFullName;
+        L"aid" / L"runtime" / packageFullName;
     return true;
 }
 
