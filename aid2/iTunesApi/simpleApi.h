@@ -179,6 +179,9 @@ extern "C"
     int AMDeviceInstallApplication(void *, CFStringRef, void *, void *, void *);
     int AMDeviceUninstallApplication(void *, CFStringRef, void *, void *, void *);
     int AMDeviceTransferApplication(void * , CFStringRef path, CFDictionaryRef options, void * callbackj, void* user);
+    int AMDeviceSecureTransferPath(int, void *, CFURLRef, CFDictionaryRef, void *, int);
+    int AMDeviceSecureInstallApplication(int, void *, CFURLRef, CFDictionaryRef, void *, int);
+    bool AMDeviceHasSecureInstallApi();
 
     int AMDeviceRemoveApplicationArchive(void *, CFStringRef, void *, void *, void *);
     int AMDeviceArchiveApplication(void *, CFStringRef, void *, void *, void *);

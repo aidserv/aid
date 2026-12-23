@@ -51,7 +51,12 @@ Contact:
 ### Runtime
 
 - Windows 10 or later.
-- A non-Microsoft-Store iTunes installation.
+- Desktop iTunes with a running Apple Mobile Device Service, or Microsoft Store iTunes / Apple Devices with its background `AppleMobileDeviceProcess.exe` running.
+- Matching architecture: use the x64 build on 64-bit Windows with 64-bit Apple components, or the x86 build on 32-bit Windows with 32-bit Apple components. Running the x86 build against 64-bit Apple components is not supported.
+
+Microsoft Store installations do not use Apple Mobile Device Service or require `iTunes.exe` to stay open. Their background runtime starts automatically and `aid-cli` uses it directly.
+
+Because Windows does not permit an unpackaged desktop process to load DLLs directly from WindowsApps, the required Store DLLs are mirrored once to a version-specific cache under `%LOCALAPPDATA%\aidserv\aid\runtime`.
 
 ### Build from source
 
@@ -62,8 +67,6 @@ Contact:
 - zlib.
 
 The public source-build instructions target Windows. Linux, macOS, Android, and ARM builds are provided through cross-platform porting or custom delivery.
-
-Microsoft Store versions of iTunes are not currently supported.
 
 ## Build Environment
 

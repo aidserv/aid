@@ -540,6 +540,22 @@ int AMDeviceTransferApplication(void* r1, CFStringRef path, CFDictionaryRef opti
 {
 	return MobileDevice().AMDeviceTransferApplication(r1, path, options, callbackj, user);
 }
+int AMDeviceSecureTransferPath(int r1, void* r2, CFURLRef r3, CFDictionaryRef r4, void* r5, int r6)
+{
+	auto fn = MobileDevice().AMDeviceSecureTransferPath;
+	return fn ? fn(r1, r2, r3, r4, r5, r6) : -1;
+}
+int AMDeviceSecureInstallApplication(int r1, void* r2, CFURLRef r3, CFDictionaryRef r4, void* r5, int r6)
+{
+	auto fn = MobileDevice().AMDeviceSecureInstallApplication;
+	return fn ? fn(r1, r2, r3, r4, r5, r6) : -1;
+}
+bool AMDeviceHasSecureInstallApi()
+{
+	auto& mobileDevice = MobileDevice();
+	return mobileDevice.AMDeviceSecureTransferPath &&
+		mobileDevice.AMDeviceSecureInstallApplication;
+}
 int AMDeviceRemoveApplicationArchive(void *r1, CFStringRef r2, void *r3, void *r4, void *r5)
 {
 	return MobileDevice().AMDeviceRemoveApplicationArchive(r1, r2, r3, r4, r5);
@@ -558,15 +574,18 @@ int AMDServiceConnectionInvalidate(void *r1)
 }
 int AMDeviceNotificationSubscribe(void *r1, int r2, int r3, int r4, void **r5)
 {
-	return MobileDevice().AMDeviceNotificationSubscribe(r1, r2, r3, r4, r5);
+	auto fn = MobileDevice().AMDeviceNotificationSubscribe;
+	return fn ? fn(r1, r2, r3, r4, r5) : -1;
 }
 int AMDeviceNotificationUnsubscribe(void *r1)
 {
-	return MobileDevice().AMDeviceNotificationUnsubscribe(r1);
+	auto fn = MobileDevice().AMDeviceNotificationUnsubscribe;
+	return fn ? fn(r1) : -1;
 }
 int AMDeviceRelease(void *r1)
 {
-	return MobileDevice().AMDeviceRelease(r1);
+	auto fn = MobileDevice().AMDeviceRelease;
+	return fn ? fn(r1) : 0;
 }
 int AMDeviceConnect(void *r1)
 {
@@ -961,7 +980,8 @@ int AMDeviceEnterRecovery(void *r1)
 }
 int AMDeviceRetain(void *r1)
 {
-	return MobileDevice().AMDeviceRetain(r1);
+	auto fn = MobileDevice().AMDeviceRetain;
+	return fn ? fn(r1) : 0;
 }
 int AMDShutdownNotificationProxy(void *r1)
 {
@@ -985,7 +1005,8 @@ int USBMuxListenerCreate(void *r1, void **r2)
 }
 int USBMuxListenerHandleData(void *r1)
 {
-	return MobileDevice().USBMuxListenerHandleData(r1);
+	auto fn = MobileDevice().USBMuxListenerHandleData;
+	return fn ? fn(r1) : -1;
 }
 int AMDObserveNotification(void *r1, void *r2)
 {
@@ -1045,7 +1066,12 @@ int AMSCancelBackupRestore(void *r1)
 }
 CFStringRef AMSGetErrorReasonForErrorCode(int r1)
 {
-	return MobileDevice().AMSGetErrorReasonForErrorCode(r1);
+	auto& mobileDevice = MobileDevice();
+	if (mobileDevice.AMSGetErrorReasonForErrorCode)
+		return mobileDevice.AMSGetErrorReasonForErrorCode(r1);
+	if (mobileDevice._AMSGetErrorReasonForErrorCode)
+		return mobileDevice._AMSGetErrorReasonForErrorCode(r1);
+	return nullptr;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1088,7 +1114,8 @@ void ATHostConnectionInvalidate(void *r1)
 }
 void ATHostConnectionClose(ATHRef ath)
 {
-	AirTrafficHost().ATHostConnectionClose(ath);
+	auto fn = AirTrafficHost().ATHostConnectionClose;
+	if (fn) fn(ath);
 }
 void ATHostConnectionRelease(ATHRef ath)
 {

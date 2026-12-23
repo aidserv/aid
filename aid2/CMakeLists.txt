@@ -32,6 +32,10 @@ set(LIBRARY_SOURCES
     cpp-base64/cpp-base64.cpp
 )
 
+if(WIN32)
+    list(APPEND LIBRARY_SOURCES iTunesApi/iTunesRuntimeLocator.cpp)
+endif()
+
 
 ############################################################
 # Create a library

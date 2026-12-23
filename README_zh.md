@@ -51,7 +51,12 @@ aid 可以授权 iOS 设备并安装 IPA，功能类似爱思助手、鲨漏验�
 ### 运行环境
 
 - Windows 10 或更新版本。
-- 非 Microsoft Store 版本的 iTunes。
+- 桌面版 iTunes 及正在运行的 Apple Mobile Device Service，或 Microsoft Store 版 iTunes / Apple Devices 及正在驻留的 `AppleMobileDeviceProcess.exe`。
+- 架构匹配：64 位 Windows 搭配 64 位 Apple 组件时使用 x64 版本；32 位 Windows 搭配 32 位 Apple 组件时使用 x86 版本。不支持在 64 位 Windows 上使用 x86 版本加载 64 位 Apple 组件。
+
+Microsoft Store 版不使用 Apple Mobile Device Service，也不要求 `iTunes.exe` 保持运行；其后台运行组件会自动启动，`aid-cli` 会直接使用该组件。
+
+Windows 不允许未打包的桌面进程直接从 WindowsApps 加载 DLL，因此 `aid-cli` 会把所需的 Store DLL 一次性镜像到 `%LOCALAPPDATA%\aidserv\aid\runtime` 下按包版本区分的缓存目录。
 
 ### 源码编译环境
 
@@ -62,8 +67,6 @@ aid 可以授权 iOS 设备并安装 IPA，功能类似爱思助手、鲨漏验�
 - zlib。
 
 当前公开源码编译说明面向 Windows。Linux、macOS、安卓和 ARM 构建通过跨平台移植或定制交付提供。
-
-目前不支持 Microsoft Store 版本的 iTunes。
 
 ## 配置编译环境
 

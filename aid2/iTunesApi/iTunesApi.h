@@ -162,6 +162,8 @@ public:
 	FUNC_DEF(int, AMDeviceRemoveApplicationArchive, void *, CFStringRef, void *, void *, void *);
 	FUNC_DEF(int, AMDeviceArchiveApplication, void *, CFStringRef, void *, void *, void *);
 	FUNC_DEF(int, AMDeviceTransferApplication, void*, CFStringRef, CFDictionaryRef, void*, void*);
+	FUNC_DEF(int, AMDeviceSecureTransferPath, int, void *, CFURLRef, CFDictionaryRef, void *, int);
+	FUNC_DEF(int, AMDeviceSecureInstallApplication, int, void *, CFURLRef, CFDictionaryRef, void *, int);
 	FUNC_DEF(int, AFCConnectionOpen, void* socketHandle, unsigned int io_timeout, AFCRef* afc);
 	FUNC_DEF(int, AMDServiceConnectionInvalidate, void *);
 	FUNC_DEF(int, AMDeviceNotificationSubscribe, void *, int, int, int, void **);
@@ -279,6 +281,7 @@ public:
 	FUNC_DEF(int, AMSBackupWithOptions, CFStringRef, CFStringRef, CFStringRef, CFDictionaryRef, BackupCallBack, int);
 	FUNC_DEF(int, AMSCancelBackupRestore, void *);
 	FUNC_DEF(CFStringRef, AMSGetErrorReasonForErrorCode, int);
+	FUNC_DEF(CFStringRef, _AMSGetErrorReasonForErrorCode, int);
 
 
 

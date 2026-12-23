@@ -14,5 +14,6 @@
 /examples/aid/Release
 /examples/aid/x64
 /aid-cli/x64
+/aid-cli/Release
 /aid2.log
 /docs/push-authorize-info.md

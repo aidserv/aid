@@ -1,6 +1,7 @@
 #include <future>
 #include <condition_variable>
 #include <mutex>
+#include <string>
 #include "DeviceManager.h"
 #include "iOSDevice.h"
 #include "iOSApplication.h"
@@ -8,6 +9,10 @@
 #include "RemoteAuth.h"
 #include "Logger.h"
 #include "aid2.h"
+#ifdef _WIN32
+#include "iTunesApi/iTunesApi.h"
+#include "iTunesApi/iTunesRuntimeLocator.h"
+#endif
 
 using namespace std;
 using namespace aid2;
@@ -24,6 +29,113 @@ static string strRootCert;
 static string strClientKey;
 static string strClientCert;
 
+#ifdef _WIN32
+static std::string WideToUtf8(const std::wstring& value) {
+	if (value.empty()) return {};
+	const int size = WideCharToMultiByte(
+		CP_UTF8,
+		0,
+		value.data(),
+		static_cast<int>(value.size()),
+		nullptr,
+		0,
+		nullptr,
+		nullptr);
+	if (size <= 0) return {};
+	std::string result(static_cast<size_t>(size), '\0');
+	WideCharToMultiByte(
+		CP_UTF8,
+		0,
+		value.data(),
+		static_cast<int>(value.size()),
+		result.data(),
+		size,
+		nullptr,
+		nullptr);
+	return result;
+}
+
+static bool EnsureRuntimeReady(const char* operation, bool requireAirTraffic) {
+	auto runtime = aid2::LocateiTunesRuntime();
+	if (!runtime.valid) {
+		const std::string code =
+			runtime.errorCode.empty() ? "ITUNES_RUNTIME_NOT_FOUND" : runtime.errorCode;
+		const std::string message = WideToUtf8(runtime.errorMessage);
+		logger.log(
+			"%s failed: Apple device runtime unavailable [%s] %s",
+			operation,
+			code.c_str(),
+			message.c_str());
+		return false;
+	}
+
+	auto& coreFoundation = CoreFoundation();
+	auto& mobileDevice = MobileDevice();
+	const bool coreReady =
+		coreFoundation.__CFStringMakeConstantString &&
+		coreFoundation.CFRunLoopRun &&
+		coreFoundation.CFRunLoopGetCurrent &&
+		coreFoundation.CFRunLoopStop &&
+		coreFoundation.CFRelease;
+	const bool mobileReady =
+		mobileDevice.AMDeviceNotificationSubscribe &&
+		mobileDevice.AMDeviceNotificationUnsubscribe &&
+		mobileDevice.AMDeviceCopyDeviceIdentifier &&
+		mobileDevice.AMDeviceCopyValue &&
+		mobileDevice.AMDeviceGetInterfaceType &&
+		mobileDevice.AMDeviceConnect &&
+		mobileDevice.AMDeviceDisconnect &&
+		mobileDevice.AMDeviceIsPaired &&
+		mobileDevice.AMDeviceValidatePairing &&
+		mobileDevice.AMDeviceStartSession &&
+		mobileDevice.AMDeviceStopSession;
+
+	CAirTrafficHost* airTraffic =
+		requireAirTraffic ? &AirTrafficHost() : nullptr;
+	const bool airTrafficReady =
+		!requireAirTraffic ||
+		(airTraffic->ATHostConnectionCreateWithLibrary &&
+		 airTraffic->ATHostConnectionDestroy &&
+		 airTraffic->ATHostConnectionReadMessage &&
+		 airTraffic->ATHostConnectionSendMessage);
+	if (coreReady && mobileReady && airTrafficReady) {
+		static std::once_flag readyLogOnce;
+		std::call_once(readyLogOnce, [&] {
+			const char* mode =
+				runtime.source == aid2::iTunesRuntimeSource::StorePackage
+					? "store"
+					: "traditional";
+			const std::string executable =
+				WideToUtf8(runtime.serviceExecutable.wstring());
+			logger.log(
+				"Apple device runtime ready: mode=%s pid=%lu executable=%s",
+				mode,
+				static_cast<unsigned long>(runtime.serviceProcessId),
+				executable.c_str());
+		});
+		return true;
+	}
+
+	runtime = aid2::LocateiTunesRuntime();
+	const std::string code =
+		runtime.errorCode.empty() ? "ITUNES_RUNTIME_EXPORT_MISSING" : runtime.errorCode;
+	const std::string message = WideToUtf8(runtime.errorMessage);
+	logger.log(
+		"%s failed: Apple device runtime is incomplete [%s] %s; core=%s mobile=%s airTraffic=%s",
+		operation,
+		code.c_str(),
+		message.c_str(),
+		coreReady ? "ok" : "incomplete",
+		mobileReady ? "ok" : "incomplete",
+		airTrafficReady ? "ok" : "incomplete");
+	return false;
+}
+#else
+static bool EnsureRuntimeReady(const char*, bool) {
+	return true;
+}
+#endif
+
 
 void device_notification_callback(struct AMDeviceNotificationCallbackInformation* CallbackInfo)
 {
@@ -35,18 +147,25 @@ void device_notification_callback(struct AMDeviceNotificationCallbackInformation
 			case ADNCI_MSG_CONNECTECD:
 			{
 				string udid = DeviceManager::get_udid(deviceHandle);
+				const bool alreadyKnown = DeviceManager::get_handle(udid) != nullptr;
 				DeviceManager::add_device(udid, deviceHandle);
-				logger.log("Start Device.");
-				logger.log("Device %p connected,udid:%s", deviceHandle, udid.c_str());
-				// 连接回调
-				if (ConnectCallback) { // 连接回调
-					auto appleInfo = DeviceManager::get_device(deviceHandle);
-					ConnectCallback(udid.c_str(),
-						appleInfo->DeviceName().c_str(),
-						appleInfo->ProductType().c_str(),
-						appleInfo->DeviceEnclosureColor().c_str(),
-						appleInfo->MarketingName().c_str()
-					);
+				if (!alreadyKnown) {
+					logger.log("Start Device.");
+					logger.log("Device %p connected,udid:%s", deviceHandle, udid.c_str());
+					// 连接回调
+					if (ConnectCallback) { // 连接回调
+						auto appleInfo = DeviceManager::get_device(deviceHandle);
+						const string deviceName = appleInfo->DeviceName();
+						const string productType = appleInfo->ProductType();
+						const string enclosureColor = appleInfo->DeviceEnclosureColor();
+						const string marketingName = appleInfo->MarketingName();
+						ConnectCallback(udid.c_str(),
+							deviceName.c_str(),
+							productType.c_str(),
+							enclosureColor.c_str(),
+							marketingName.c_str()
+						);
+					}
 				}
 				break; 
 			}
@@ -89,6 +208,7 @@ void TransferCertificate(const char* rootcert, const char* clientkey, const char
 
 bool StartListen()
 {
+	if (!EnsureRuntimeReady("StartListen", false)) return false;
 	{
 		std::lock_guard<std::mutex> lock(g_listenMutex);
 		g_listenReady = false;
@@ -98,7 +218,8 @@ bool StartListen()
 
 	gfutListen = async(launch::async, [] {
 		void* subscribe = nullptr;
-		int ret = AMDeviceNotificationSubscribe(device_notification_callback, 0, 0, 0, &subscribe);
+		// 1 = USB Direct. Passing 0 (Any) can withhold initial attach events in Store builds.
+		int ret = AMDeviceNotificationSubscribe(device_notification_callback, 0, 1, 0, &subscribe);
 		if (ret) {
 			logger.log("StartListen failed." );
 			{
@@ -110,11 +231,21 @@ bool StartListen()
 			return;
 		}
 		CFRunLoopRef runLoop = CFRunLoopGetCurrent();
+		if (!runLoop) {
+			if (subscribe) AMDeviceNotificationUnsubscribe(subscribe);
+			{
+				std::lock_guard<std::mutex> lock(g_listenMutex);
+				g_listenReady = true;
+				g_listenSucceeded = false;
+			}
+			g_listenChanged.notify_all();
+			return;
+		}
 		{
 			std::lock_guard<std::mutex> lock(g_listenMutex);
 			grunLoop = runLoop;
 			g_listenReady = true;
-			g_listenSucceeded = runLoop != nullptr;
+			g_listenSucceeded = true;
 		}
 		g_listenChanged.notify_all();
 		CFRunLoopRun();
@@ -157,6 +288,8 @@ bool StopListen()
 }
 
 AuthorizeReturnStatus AuthorizeDevice(const char* udid, long long dsid) {
+	if (!EnsureRuntimeReady("AuthorizeDevice", true))
+		return AuthorizeReturnStatus::AuthorizeFailed;
 	auto retDoPair = DoPair(udid);
 	if (retDoPair) {
 		if (retDoPair<0) logger.log("The acceptance failed or was not approved.");
@@ -233,6 +366,8 @@ AuthorizeReturnStatus AuthorizeDevice(const char* udid, long long dsid) {
 
 int DoPair(const char* udid)
 {
+	if (!EnsureRuntimeReady("DoPair", false))
+		return AuthorizeReturnStatus::AuthorizeFailed;
 	auto appleInfo = DeviceManager::get_device(udid);
 	if (appleInfo == nullptr) {
 		logger.log("The device was not inserted; initialization failed.");
@@ -242,6 +377,8 @@ int DoPair(const char* udid)
 }
 
 bool InstallApplication(const char* udid, const char* ipaPath) {
+	if (!EnsureRuntimeReady("InstallApplication", false))
+		return false;
 	auto retDoPair = DoPair(udid);
 	if (retDoPair) {
 		if (retDoPair < 0) logger.log("The acceptance failed or was not approved.");

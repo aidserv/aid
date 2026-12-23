@@ -180,6 +180,7 @@
     <ClInclude Include="iOSDevice.h" />
     <ClInclude Include="LocalAccountIdentity.h" />
     <ClInclude Include="iTunesApi\iTunesApi.h" />
+    <ClInclude Include="iTunesApi\iTunesRuntimeLocator.h" />
     <ClInclude Include="iTunesApi\simpleApi.h" />
     <ClInclude Include="iTunesApi\unkonwStruct.h" />
     <ClInclude Include="aid2.h" />
@@ -197,6 +198,7 @@
     <ClCompile Include="iOSDevice.cpp" />
     <ClCompile Include="iTunesApi\helper.cpp" />
     <ClCompile Include="iTunesApi\iTunesApi.cpp" />
+    <ClCompile Include="iTunesApi\iTunesRuntimeLocator.cpp" />
     <ClCompile Include="iTunesApi\simpleApi.cpp" />
     <ClCompile Include="aid2.cpp" />
     <ClCompile Include="Logger.cpp" />

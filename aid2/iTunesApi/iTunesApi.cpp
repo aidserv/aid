@@ -1,4 +1,5 @@
 #include "iTunesApi.h"
+#include "iTunesRuntimeLocator.h"
 #include <string>
 #include <vector>
 
@@ -7,7 +8,7 @@
 #define DLFREE(h) \
 	if (h)        \
 		FreeLibrary(h);
-#define FUNC_LOAD(func) this->func = (PF_##func)GetProcAddress(m_hDll, #func);
+#define FUNC_LOAD(func) this->func = (m_hDll != NULL) ? (PF_##func)GetProcAddress(m_hDll, #func) : nullptr;
 #define VALUE_LOAD(func)                      \
 	FUNC_LOAD(func);                          \
 	{                                         \
@@ -17,35 +18,11 @@
 	}
 #define DIRECZT_LOAD(func) FUNC_LOAD(func)
 
-// windows 下加载 DLL 时搜索  Apple Mobile Device Support 安装目录
-BOOL addiTunesFrameworkDllDir() {
-	void* hSetting = NULL;
-	unsigned long length = 0;
-	wchar_t* pCoreFoundationPath = new wchar_t[MAX_PATH * sizeof(wchar_t)];
-	if (pCoreFoundationPath == NULL) {
-		return 0;
-	}
-	if (::RegCreateKeyW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Apple Inc.\\Apple Mobile Device Support", reinterpret_cast<PHKEY>(&hSetting)) != ERROR_SUCCESS) {
-		return 0;
-	}
-	if (::RegQueryValueExW(reinterpret_cast<HKEY>(hSetting), L"InstallDir", NULL, NULL, NULL, &length) != ERROR_SUCCESS) {
-		return 0;
-	}
-	::RegQueryValueExW(reinterpret_cast<HKEY>(hSetting), L"InstallDir", NULL, NULL, (LPBYTE)pCoreFoundationPath, &length);
-	::RegCloseKey(reinterpret_cast<HKEY>(hSetting));
-
-	AddDllDirectory(pCoreFoundationPath);
-
-	// add HKEY_LOCAL_MACHINE\SOFTWARE\Apple Inc.\Apple Application Support
-	if (::RegCreateKeyW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Apple Inc.\\Apple Application Support", reinterpret_cast<PHKEY>(&hSetting)) == ERROR_SUCCESS) {
-		if (::RegQueryValueExW(reinterpret_cast<HKEY>(hSetting), L"InstallDir", NULL, NULL, NULL, &length) == ERROR_SUCCESS) {
-			::RegQueryValueExW(reinterpret_cast<HKEY>(hSetting), L"InstallDir", NULL, NULL, (LPBYTE)pCoreFoundationPath, &length);
-			::RegCloseKey(reinterpret_cast<HKEY>(hSetting));
-			AddDllDirectory(pCoreFoundationPath);
-		}
-	}
-	delete[] pCoreFoundationPath;
-	return SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+static void ReportiTunesRuntimeLoadFailure(const char* dllName) {
+	std::string message = "Apple runtime DLL is unavailable or missing required exports: ";
+	message += dllName;
+	message += "\n";
+	OutputDebugStringA(message.c_str());
 }
 
 
@@ -86,8 +63,7 @@ CAirTrafficHost &AirTrafficHost()
 CCoreFoundation::CCoreFoundation(void)
 {
 #ifdef WIN32
-	addiTunesFrameworkDllDir();
-	m_hDll = DLOPEN(TEXT("CoreFoundation.dll"));
+	m_hDll = aid2::LoadiTunesRuntimeDll(L"CoreFoundation.dll");
 
 	FUNC_LOAD(kCFAllocatorDefault);
 	FUNC_LOAD(kCFTypeArrayCallBacks);
@@ -205,8 +181,8 @@ CCoreFoundation::CCoreFoundation(void)
 	FUNC_LOAD(CFStringCreateExternalRepresentation);
 	FUNC_LOAD(CFShow);
 	FUNC_LOAD(CFDictionaryApplyFunction);
-	if (NULL == __CFStringMakeConstantString)
-		MessageBoxA(NULL, "CoreFoundation.dll load fun fail", "error", 0);
+	if (NULL == m_hDll || NULL == __CFStringMakeConstantString)
+		ReportiTunesRuntimeLoadFailure("CoreFoundation.dll");
 #endif
 }
 
@@ -216,13 +192,13 @@ CCoreFoundation::~CCoreFoundation(void){
 CMobileDevice::CMobileDevice()
 {
 #ifdef WIN32
-	m_hDll = DLOPEN(TEXT("MobileDevice.dll"));
+	m_hDll = aid2::LoadiTunesRuntimeDll(L"MobileDevice.dll");
 	if (m_hDll == NULL)
 	{
-		m_hDll = DLOPEN(TEXT("iTunesMobileDevice.dll"));
+		m_hDll = aid2::LoadiTunesRuntimeDll(L"iTunesMobileDevice.dll");
 	}
 	if (NULL == m_hDll)
-		MessageBoxA(NULL, "MobileDevice.dll load fail", std::to_string(GetLastError()).c_str(), 0);
+		ReportiTunesRuntimeLoadFailure("MobileDevice.dll");
 #else
 	m_hDll = DLOPEN("/System/Library/PrivateFrameworks/MobileDevice.framework");
 	if (NULL == m_hDll)
@@ -234,6 +210,8 @@ CMobileDevice::CMobileDevice()
 	FUNC_LOAD(AMDeviceUninstallApplication);
 	FUNC_LOAD(AMDeviceArchiveApplication);
 	FUNC_LOAD(AMDeviceTransferApplication);
+	FUNC_LOAD(AMDeviceSecureTransferPath);
+	FUNC_LOAD(AMDeviceSecureInstallApplication);
 	FUNC_LOAD(AMDeviceStartHouseArrestService);
 	FUNC_LOAD(AFCConnectionOpen);
 	FUNC_LOAD(AMDServiceConnectionInvalidate);
@@ -354,8 +332,10 @@ CMobileDevice::CMobileDevice()
 	FUNC_LOAD(AMSGetErrorReasonForErrorCode);
 
 #ifdef WIN32
-	if (NULL == AMDeviceNotificationSubscribe)
-		MessageBoxA(NULL, "MobileDevice.dll load fun fail", "error", 0);
+	if (NULL == AMSGetErrorReasonForErrorCode)
+		FUNC_LOAD(_AMSGetErrorReasonForErrorCode);
+	if (NULL == m_hDll || NULL == AMDeviceNotificationSubscribe)
+		ReportiTunesRuntimeLoadFailure("MobileDevice.dll");
 #else
 	if (NULL == AMDeviceNotificationSubscribe)
 		printf("MobileDevice.dll load fun fail");
@@ -368,9 +348,9 @@ CMobileDevice::~CMobileDevice(void){
 CAirTrafficHost::CAirTrafficHost(void)
 {
 #ifdef WIN32
-	m_hDll = DLOPEN(L"AirTrafficHost.dll");
+	m_hDll = aid2::LoadiTunesRuntimeDll(L"AirTrafficHost.dll");
 	if (NULL == m_hDll)
-		MessageBoxA(NULL, "AirTrafficHost.dll load fail", "error", 0);
+		ReportiTunesRuntimeLoadFailure("AirTrafficHost.dll");
 #else
 	m_hDll = DLOPEN("/System/Library/PrivateFrameworks/AirTrafficHost.framework");
 	if (NULL == m_hDll)
@@ -400,8 +380,8 @@ CAirTrafficHost::CAirTrafficHost(void)
 	FUNC_LOAD(ATHostConnectionReadMessage);
 	FUNC_LOAD(ATHostConnectionDestroy);
 #ifdef WIN32
-	if (NULL == ATHostConnectionReadMessage)
-		MessageBoxA(NULL, "AirTrafficHost.dll load fun fail", "error", 0);
+	if (NULL == m_hDll || NULL == ATHostConnectionReadMessage)
+		ReportiTunesRuntimeLoadFailure("AirTrafficHost.dll");
 #else
 	if (NULL == ATHostConnectionReadMessage)
 		printf("AirTrafficHost.dll load fun fail");

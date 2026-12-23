@@ -1,4 +1,4 @@
-﻿// aid-cli.cpp : 此文件包含 "main" 函数。程序执行将在此处开始并结束。
+// aid-cli.cpp : 此文件包含 "main" 函数。程序执行将在此处开始并结束。
 //
 
 #include <iostream>
@@ -567,7 +567,7 @@ int main(int argc, char** argv)
         }
         ListenGuard listener;
         if (!listener.start()) {
-            std::cerr << "Failed to start device listener\n";
+            std::cerr << "Failed to initialize Apple device runtime; see aid2.log for details.\n";
             return 1;
         }
         std::this_thread::sleep_for(std::chrono::seconds(wait_seconds));
@@ -853,7 +853,7 @@ int main(int argc, char** argv)
         }
         ListenGuard listener;
         if (!listener.start()) {
-            std::cerr << "Failed to start device listener\n";
+            std::cerr << "Failed to initialize Apple device runtime; see aid2.log for details.\n";
             return 1;
         }
         std::atomic<bool> running(true);

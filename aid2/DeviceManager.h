@@ -25,6 +25,7 @@ namespace aid2 {
         static std::shared_ptr<class iOSDevice> get_device(const std::string& udid);
     private:
         static std::map<std::string, AMDeviceRef> m_udid;
+        static std::map<std::string, std::shared_ptr<class iOSDevice>> m_devices;
         static std::mutex m_mutex;
     };
 }

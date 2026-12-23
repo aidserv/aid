@@ -74,84 +74,96 @@ namespace aid2 {
 
 	void iOSDevice::initializeDevice()
 	{
+		auto readString = [&](const char* key) -> string {
+			CFStringRef sKey = CFStringCreateWithCString(NULL, key, kCFStringEncodingUTF8);
+			if (!sKey) return {};
+			CFStringRef sValue = AMDeviceCopyValue(m_deviceHandle, NULL, sKey);
+			CFRelease(sKey);
+			if (!sValue) {
+				logger.log("Device property is unavailable: %s", key);
+				return {};
+			}
+			const CFIndex len = CFStringGetLength(sValue);
+			string value(static_cast<size_t>(len), '\0');
+			CFStringGetCString(sValue, value.data(), len + 1, kCFStringEncodingUTF8);
+			CFRelease(sValue);
+			return value;
+		};
+
 		CFStringRef found_device_id = AMDeviceCopyDeviceIdentifier(m_deviceHandle);
-		auto ilen = CFStringGetLength(found_device_id);
-		m_udid.resize(ilen);
-		CFStringGetCString(found_device_id, (char*)m_udid.c_str(), ilen + 1, kCFStringEncodingUTF8);
-		CFRelease(found_device_id);
+		if (!found_device_id) {
+			logger.log("Device identifier is unavailable.");
+			m_udid.clear();
+		} else {
+			const CFIndex ilen = CFStringGetLength(found_device_id);
+			m_udid.resize(static_cast<size_t>(ilen));
+			CFStringGetCString(found_device_id, m_udid.data(), ilen + 1, kCFStringEncodingUTF8);
+			CFRelease(found_device_id);
+		}
 
-		//DeviceName
-		CFStringRef sKey = CFStringCreateWithCString(NULL, "DeviceName", kCFStringEncodingUTF8);
-		CFStringRef sValue = AMDeviceCopyValue(m_deviceHandle, NULL, sKey);
-		CFRelease(sKey);
-		CFIndex len = CFStringGetLength(sValue);
-		m_deviceName.resize(len);
-		CFStringGetCString(sValue, (char*)m_deviceName.c_str(), len + 1, kCFStringEncodingUTF8);
-		CFRelease(sValue);
-
-		//ProductType
-		sKey = CFStringCreateWithCString(NULL, "ProductType", kCFStringEncodingUTF8);
-		sValue = AMDeviceCopyValue(m_deviceHandle, NULL, sKey);
-		CFRelease(sKey);
-		len = CFStringGetLength(sValue);
-		m_productType.resize(len);
-		CFStringGetCString(sValue, (char*)m_productType.c_str(), len + 1, kCFStringEncodingUTF8);
-		CFRelease(sValue);
-
-		//DeviceEnclosureColor
-		sKey = CFStringCreateWithCString(NULL, "DeviceEnclosureColor", kCFStringEncodingUTF8);
-		sValue = AMDeviceCopyValue(m_deviceHandle, NULL, sKey);
-		CFRelease(sKey);
-		len = CFStringGetLength(sValue);
-		m_deviceEnclosureColor.resize(len);
-		CFStringGetCString(sValue, (char*)m_deviceEnclosureColor.c_str(), len + 1, kCFStringEncodingUTF8);
-		CFRelease(sValue);
-		//MarketingName
-		sKey = CFStringCreateWithCString(NULL, "MarketingName", kCFStringEncodingUTF8);
-		sValue = AMDeviceCopyValue(m_deviceHandle, NULL, sKey);
-		CFRelease(sKey);
-		len = CFStringGetLength(sValue);
-		m_marketingName.resize(len);
-		CFStringGetCString(sValue, (char*)m_marketingName.c_str(), len + 1, kCFStringEncodingUTF8);
-		CFRelease(sValue);
+		m_deviceName = readString("DeviceName");
+		m_productType = readString("ProductType");
+		m_deviceEnclosureColor = readString("DeviceEnclosureColor");
+		m_marketingName = readString("MarketingName");
 	}
 
 
 
 	void iOSDevice::initializeDeviceEx() {
-		AMDeviceStartSession(m_deviceHandle);
-		//FairPlayCertificate
-		CFStringRef sDomain = CFStringCreateWithCString(NULL, "com.apple.mobile.iTunes", kCFStringEncodingUTF8);
-		CFStringRef sKey = CFStringCreateWithCString(NULL, "FairPlayCertificate", kCFStringEncodingUTF8);
-		CFStringRef sValue = AMDeviceCopyValue(m_deviceHandle, sDomain, sKey);
-		CFRelease(sKey);
-		CFIndex len = CFDataGetLength(sValue);
-		m_FairPlayCertificate.resize(len);
-		CFDataGetBytes(sValue, CFRangeMake(0, len), (unsigned char*)m_FairPlayCertificate.data());
-		CFRelease(sValue);
-		CFRelease(sDomain);
-		//FairPlayDeviceType
-		sDomain = CFStringCreateWithCString(NULL, "com.apple.mobile.iTunes", kCFStringEncodingUTF8);
-		sKey = CFStringCreateWithCString(NULL, "FairPlayDeviceType", kCFStringEncodingUTF8);
-		sValue = AMDeviceCopyValue(m_deviceHandle, sDomain, sKey);
-		CFRelease(sKey);
-		CFNumberGetValue(sValue, kCFNumberSInt32Type, &m_FairPlayDeviceType);
-		CFRelease(sValue);
-		//KeyTypeSupportVersion
-		sKey = CFStringCreateWithCString(NULL, "KeyTypeSupportVersion", kCFStringEncodingUTF8);
-		sValue = AMDeviceCopyValue(m_deviceHandle, sDomain, sKey);
-		CFRelease(sKey);
-		CFNumberGetValue(sValue, kCFNumberSInt32Type, &m_KeyTypeSupportVersion);
-		CFRelease(sValue);
-		CFRelease(sDomain);
-		//TotalDiskCapacity
-		sDomain = CFStringCreateWithCString(NULL, "com.apple.disk_usage", kCFStringEncodingUTF8);
-		sKey = CFStringCreateWithCString(NULL, "TotalDiskCapacity", kCFStringEncodingUTF8);
-		sValue = AMDeviceCopyValue(m_deviceHandle, sDomain, sKey);
-		CFRelease(sKey);
-		CFNumberGetValue(sValue, kCFNumberSInt64Type, &m_totalDiskCapacity);
-		CFRelease(sValue);
-		CFRelease(sDomain);
+		const int sessionResult = AMDeviceStartSession(m_deviceHandle);
+		if (sessionResult != 0) {
+			logger.log("Unable to start device property session: 0x%08X.", static_cast<unsigned int>(sessionResult));
+			return;
+		}
+
+		auto readValue = [&](const char* domain, const char* key) -> CFStringRef {
+			CFStringRef sDomain = CFStringCreateWithCString(NULL, domain, kCFStringEncodingUTF8);
+			CFStringRef sKey = CFStringCreateWithCString(NULL, key, kCFStringEncodingUTF8);
+			CFStringRef sValue = AMDeviceCopyValue(m_deviceHandle, sDomain, sKey);
+			CFRelease(sKey);
+			CFRelease(sDomain);
+			if (!sValue) {
+				logger.log("Device property is unavailable: %s.%s", domain, key);
+			}
+			return sValue;
+		};
+
+		CFStringRef sValue = readValue("com.apple.mobile.iTunes", "FairPlayCertificate");
+		if (sValue) {
+			const CFIndex len = CFDataGetLength(sValue);
+			if (len > 0) {
+				m_FairPlayCertificate.resize(static_cast<size_t>(len));
+				CFDataGetBytes(sValue, CFRangeMake(0, len), (unsigned char*)m_FairPlayCertificate.data());
+			}
+			CFRelease(sValue);
+		}
+
+		sValue = readValue("com.apple.mobile.iTunes", "FairPlayDeviceType");
+		if (sValue) {
+			int value = 0;
+			if (CFNumberGetValue(sValue, kCFNumberSInt32Type, &value)) {
+				m_FairPlayDeviceType = static_cast<uint64_t>(static_cast<uint32_t>(value));
+			}
+			CFRelease(sValue);
+		}
+
+		sValue = readValue("com.apple.mobile.iTunes", "KeyTypeSupportVersion");
+		if (sValue) {
+			int value = 0;
+			if (CFNumberGetValue(sValue, kCFNumberSInt32Type, &value)) {
+				m_KeyTypeSupportVersion = static_cast<uint64_t>(static_cast<uint32_t>(value));
+			}
+			CFRelease(sValue);
+		}
+
+		sValue = readValue("com.apple.disk_usage", "TotalDiskCapacity");
+		if (sValue) {
+			int64_t value = 0;
+			if (CFNumberGetValue(sValue, kCFNumberSInt64Type, &value)) {
+				m_totalDiskCapacity = static_cast<uint64_t>(value);
+			}
+			CFRelease(sValue);
+		}
 		AMDeviceStopSession(m_deviceHandle);
 	}
 

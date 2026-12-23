@@ -6,6 +6,7 @@
 
 namespace aid2 {  
     std::map<std::string, AMDeviceRef> DeviceManager::m_udid;
+    std::map<std::string, std::shared_ptr<iOSDevice>> DeviceManager::m_devices;
     std::mutex DeviceManager::m_mutex;
     std::string DeviceManager::get_udid(AMDeviceRef deviceHandle)
     {
@@ -23,17 +24,45 @@ namespace aid2 {
         return ConnectMode(AMDeviceGetInterfaceType(deviceHandle));
     }
     std::shared_ptr<class iOSDevice> DeviceManager::get_device(AMDeviceRef deviceHandle) {
-        return std::make_shared<iOSDevice>(deviceHandle);  
+        std::lock_guard<std::mutex> lk(m_mutex);
+        for (const auto& entry : m_udid) {
+            if (entry.second != deviceHandle) continue;
+            auto device = m_devices.find(entry.first);
+            if (device != m_devices.end()) return device->second;
+        }
+        return std::make_shared<iOSDevice>(deviceHandle);
     }  
 
     void DeviceManager::add_device(const std::string& udid, AMDeviceRef deviceHandle) {  
-        std::lock_guard<std::mutex> lk(m_mutex);
-        m_udid[udid] = deviceHandle;  
+        std::shared_ptr<iOSDevice> replaced;
+        {
+            std::lock_guard<std::mutex> lk(m_mutex);
+            const auto handle = m_udid.find(udid);
+            const auto device = m_devices.find(udid);
+            if (handle != m_udid.end() && handle->second == deviceHandle &&
+                device != m_devices.end()) {
+                return;
+            }
+            if (device != m_devices.end()) {
+                replaced = std::move(device->second);
+                m_devices.erase(device);
+            }
+            m_udid[udid] = deviceHandle;
+            m_devices[udid] = std::make_shared<iOSDevice>(deviceHandle);
+        }
     }  
 
     void DeviceManager::remove_device(const std::string& udid) {  
-        std::lock_guard<std::mutex> lk(m_mutex);
-        m_udid.erase(udid);  
+        std::shared_ptr<iOSDevice> removed;
+        {
+            std::lock_guard<std::mutex> lk(m_mutex);
+            m_udid.erase(udid);
+            const auto device = m_devices.find(udid);
+            if (device != m_devices.end()) {
+                removed = std::move(device->second);
+                m_devices.erase(device);
+            }
+        }
     }
     AMDeviceRef DeviceManager::get_handle(const std::string& udid)
     {
@@ -48,12 +77,7 @@ namespace aid2 {
     }
     std::shared_ptr<class iOSDevice> DeviceManager::get_device(const std::string& udid) {
         std::lock_guard<std::mutex> lk(m_mutex);
-        auto iter = m_udid.find(udid);
-        if (iter == m_udid.end()) {
-            return nullptr;
-        }
-        else {
-            return get_device(iter->second);
-        }
+        const auto device = m_devices.find(udid);
+        return device == m_devices.end() ? nullptr : device->second;
     }
 }
