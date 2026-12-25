@@ -1,6 +1,7 @@
 #include <future>
 #include <condition_variable>
 #include <mutex>
+#include <set>
 #include <string>
 #include "DeviceManager.h"
 #include "iOSDevice.h"
@@ -22,6 +23,8 @@ static std::mutex g_listenMutex;
 static std::condition_variable g_listenChanged;
 static bool g_listenReady = false;
 static bool g_listenSucceeded = false;
+static std::mutex g_authorizedMutex;
+static std::set<std::string> g_authorizedDevices;
 static ConnectCallbackFunc ConnectCallback = nullptr; // 连接回调指针函数指针变量
 static DisconnectCallbackFunc  DisconnectCallback = nullptr; // 断开连接回调函数指针变量
 static string strAidservUrl;
@@ -136,6 +139,21 @@ static bool EnsureRuntimeReady(const char*, bool) {
 }
 #endif
 
+static bool IsDeviceAuthorized(const std::string& udid) {
+	std::lock_guard<std::mutex> lock(g_authorizedMutex);
+	return g_authorizedDevices.count(udid) != 0;
+}
+
+static void MarkDeviceAuthorized(const std::string& udid) {
+	std::lock_guard<std::mutex> lock(g_authorizedMutex);
+	g_authorizedDevices.insert(udid);
+}
+
+static void ClearDeviceAuthorized(const std::string& udid) {
+	std::lock_guard<std::mutex> lock(g_authorizedMutex);
+	g_authorizedDevices.erase(udid);
+}
+
 
 void device_notification_callback(struct AMDeviceNotificationCallbackInformation* CallbackInfo)
 {
@@ -172,6 +190,7 @@ void device_notification_callback(struct AMDeviceNotificationCallbackInformation
 			case ADNCI_MSG_DISCONNECTED:
 			{
 				string udid = DeviceManager::get_udid(deviceHandle);
+				ClearDeviceAuthorized(udid);
 				if (DisconnectCallback) {
 					DisconnectCallback(udid.c_str());
 				}
@@ -355,6 +374,7 @@ AuthorizeReturnStatus AuthorizeDevice(const char* udid, long long dsid) {
 			return AuthorizeReturnStatus::AuthorizeFailed;
 		}
 		logger.log("udid:%s,SyncFinished message read ok.", udid);
+		MarkDeviceAuthorized(udid);
 		return AuthorizeReturnStatus::AuthorizeSuccess;
 	}
 	catch (const char* e)
@@ -379,11 +399,13 @@ int DoPair(const char* udid)
 bool InstallApplication(const char* udid, const char* ipaPath) {
 	if (!EnsureRuntimeReady("InstallApplication", false))
 		return false;
-	auto retDoPair = DoPair(udid);
-	if (retDoPair) {
-		if (retDoPair < 0) logger.log("The acceptance failed or was not approved.");
-		return false;
-	};
+	if (!IsDeviceAuthorized(udid)) {
+		auto retDoPair = DoPair(udid);
+		if (retDoPair) {
+			if (retDoPair < 0) logger.log("The acceptance failed or was not approved.");
+			return false;
+		}
+	}
 	iOSApplication iosapp = iOSApplication((AMDeviceRef)DeviceManager::get_handle(udid));
 	auto retInstall = iosapp.Install(ipaPath);
 	if (iOSApplication::InstallCallback)

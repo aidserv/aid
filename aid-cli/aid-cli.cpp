@@ -38,6 +38,8 @@ static std::mutex g_service_mutex;
 static std::condition_variable g_service_changed;
 static std::queue<std::string> g_service_queue;
 static bool g_service_accept_events = false;
+static bool g_service_output_ready = false;
+static bool g_service_json_output = false;
 static std::mutex g_install_output_mutex;
 static bool g_install_progress_active = false;
 static bool g_install_progress_json = false;
@@ -82,6 +84,9 @@ static void EndInstallProgress() {
     g_install_last_status.clear();
 }
 
+static void EmitServiceEvent(const char* event, const std::string& udid, const std::string& text);
+static void ReportServiceDeviceEvent(const char* event, const std::string& udid);
+
 // Callbacks invoked by aid2 DLL
 extern "C" void __cdecl OnDeviceConnect(const char* udid, const char* DeviceName, const char* ProductType, const char* DeviceEnclosureColor, const char* MarketingName) {
     if (!udid) return;
@@ -100,6 +105,7 @@ extern "C" void __cdecl OnDeviceConnect(const char* udid, const char* DeviceName
         std::lock_guard<std::mutex> lk(g_service_mutex);
         if (g_service_accept_events) g_service_queue.push(udid);
     }
+    ReportServiceDeviceEvent("device_connected", udid);
     g_service_changed.notify_one();
 }
 
@@ -110,6 +116,7 @@ extern "C" void __cdecl OnDeviceDisconnect(const char* udid) {
         g_devices.erase(udid);
     }
     g_devices_changed.notify_all();
+    ReportServiceDeviceEvent("device_disconnected", udid);
 }
 
 static std::string get_config_path() {
@@ -189,6 +196,36 @@ static bool save_config(const Config &c) {
 
 static void print_json(const json &j) {
     std::cout << j.dump() << std::endl;
+}
+
+static void EmitServiceEvent(const char* event, const std::string& udid, const std::string& text) {
+    std::lock_guard<std::mutex> lk(g_install_output_mutex);
+    if (g_install_progress_visible) {
+        std::cout << "\n";
+        g_install_progress_visible = false;
+    }
+    if (g_service_json_output) {
+        print_json(json{{"event", event}, {"udid", udid}});
+    } else if (!text.empty()) {
+        std::cout << text << std::endl;
+    }
+}
+
+static void ReportServiceDeviceEvent(const char* event, const std::string& udid) {
+    bool serviceActive = false;
+    {
+        std::lock_guard<std::mutex> lk(g_service_mutex);
+        serviceActive = g_service_accept_events && g_service_output_ready;
+    }
+    if (!serviceActive) return;
+
+    std::string message;
+    if (std::string(event) == "device_connected") {
+        message = "Device connected: " + udid;
+    } else if (std::string(event) == "device_disconnected") {
+        message = "Device disconnected: " + udid;
+    }
+    EmitServiceEvent(event, udid, message);
 }
 
 static bool is_regular_file(const std::string &path) {
@@ -354,6 +391,7 @@ static bool print_command_help(const std::string &cmd) {
     if (cmd == "service") {
         std::cout << "Usage: aid-cli service [--ipa <path>] [--auto-pair] [--json]\n\n";
         std::cout << "Continuously monitor USB devices and authorize each newly connected device.\n";
+        std::cout << "Displays device connection/removal, authorization progress and installation results.\n";
         std::cout << "The configured server is always used.\n\n";
         std::cout << "DSID selection:\n";
         std::cout << "  Without --ipa, the configured DSID is used (default: 0).\n";
@@ -363,7 +401,7 @@ static bool print_command_help(const std::string &cmd) {
         std::cout << "  --ipa <path>   Use this IPA for authorization metadata, show install progress,\n";
         std::cout << "                 and install it after each successful authorization.\n";
         std::cout << "  --auto-pair    Run an explicit pairing attempt before authorization.\n";
-        std::cout << "  --json         Emit JSON events for started, processed and stopped states.\n";
+        std::cout << "  --json         Emit JSON events for device, authorization, installation and service states.\n";
         std::cout << "  --help, -h     Show this help text.\n\n";
         std::cout << "Press Q then Enter to stop the service.\n";
         return true;
@@ -384,6 +422,7 @@ int main(int argc, char** argv)
 
     bool output_json = false;
     for (int i = 1; i < argc; ++i) if (std::string(argv[i]) == "--json") output_json = true;
+    g_service_json_output = output_json;
 
     // global help handling: 'aid-cli --help' or 'aid-cli <cmd> --help'
     bool helpRequested = false;
@@ -880,10 +919,19 @@ int main(int argc, char** argv)
 
                 AuthorizeReturnStatus auth_status = AuthorizeFailed;
                 if (ok) {
+                    EmitServiceEvent(
+                        "authorizing",
+                        udid,
+                        std::string("Authorizing on ") + udid + "...");
                     auth_status = AuthorizeDevice(udid.c_str(), service_dsid);
                     ok = auth_status == AuthorizeSuccess;
                     if (!output_json)
                         std::cout << "udid: " << udid << " -> " << authorize_status_message(auth_status) << std::endl;
+                    else
+                        EmitServiceEvent(
+                            ok ? "authorization_succeeded" : "authorization_failed",
+                            udid,
+                            "");
                 }
 
                 bool install_ok = false;
@@ -892,13 +940,17 @@ int main(int argc, char** argv)
                     install_ok = InstallApplication(udid.c_str(), ipa.c_str());
                     EndInstallProgress();
                     ok = install_ok;
-                    if (!output_json) {
-                        if (install_ok) {
-                            std::cout << "Installation completed on " << udid << ".\n";
-                            std::cout << "Open the installed app on your phone." << std::endl;
-                        } else {
-                            std::cerr << "Installation failed on " << udid << "." << std::endl;
-                        }
+                    if (install_ok) {
+                        EmitServiceEvent(
+                            "install_completed",
+                            udid,
+                            "Installation completed on " + udid +
+                                ".\nOpen the installed app on your phone.");
+                    } else {
+                        EmitServiceEvent(
+                            "install_failed",
+                            udid,
+                            "Installation failed on " + udid + ".");
                     }
                 }
                 if (output_json) {
@@ -948,6 +1000,10 @@ int main(int argc, char** argv)
             if (!dsid_key.empty()) std::cout << ", dsidKey=" << dsid_key;
             std::cout << ". Press Q then Enter to quit." << std::endl;
         }
+        {
+            std::lock_guard<std::mutex> lk(g_service_mutex);
+            g_service_output_ready = true;
+        }
         while (running) {
             std::string line;
             if (!std::getline(std::cin, line)) break;
@@ -958,6 +1014,7 @@ int main(int argc, char** argv)
         {
             std::lock_guard<std::mutex> lk(g_service_mutex);
             g_service_accept_events = false;
+            g_service_output_ready = false;
         }
         running = false;
         g_service_changed.notify_all();

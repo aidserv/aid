@@ -174,6 +174,7 @@ namespace aid2 {
 			initializeDeviceEx();
 			return rc;
 		}
+		logger.log("Device pairing validation failed: 0x%08X.", static_cast<unsigned int>(rc));
 		// Do pairing
 		CFDictionaryRef dictOptions = CFDictionaryCreateMutable(NULL, 0, kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks);
 		CFStringRef key = CFStringCreateWithCString(NULL, "ExtendedPairingErrors", kCFStringEncodingUTF8);
@@ -181,6 +182,8 @@ namespace aid2 {
 		rc = AMDevicePairWithOptions(m_deviceHandle, dictOptions);
 		if (rc == 0) {
 			initializeDeviceEx();
+		} else {
+			logger.log("Device pairing failed: 0x%08X.", static_cast<unsigned int>(rc));
 		}
 		CFRelease(key);
 		CFRelease(dictOptions);
