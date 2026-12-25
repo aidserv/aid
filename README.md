@@ -58,6 +58,8 @@ Microsoft Store installations do not use Apple Mobile Device Service or require 
 
 Because Windows does not permit an unpackaged desktop process to load DLLs directly from WindowsApps, the required Store DLLs are mirrored once to a version-specific cache under `%LOCALAPPDATA%\aid\runtime`.
 
+Authorization is significantly faster with desktop iTunes than with the Microsoft Store version. For the best experience, we recommend using desktop iTunes.
+
 ### Build from source
 
 - Visual Studio 2022 with C++.

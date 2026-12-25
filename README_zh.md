@@ -58,6 +58,8 @@ Microsoft Store 版不使用 Apple Mobile Device Service，也不要求 `iTunes.
 
 Windows 不允许未打包的桌面进程直接从 WindowsApps 加载 DLL，因此 `aid-cli` 会把所需的 Store DLL 一次性镜像到 `%LOCALAPPDATA%\aid\runtime` 下按包版本区分的缓存目录。
 
+使用桌面版 iTunes 时，授权速度明显快于 Microsoft Store 版。为了获得更好的使用体验，建议优先使用桌面版 iTunes。
+
 ### 源码编译环境
 
 - Visual Studio 2022，包含 C++ 工具链。
